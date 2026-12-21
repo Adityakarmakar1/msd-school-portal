@@ -1,4 +1,4 @@
-import { fmtDateKolkata, fmtDateTimeKolkata, m3Api, m4Api } from '../lib/api';
+import { fmtDateKolkata, fmtDateTimeKolkata, fmtINR, m3Api, m4Api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useAsync } from '../lib/hooks';
 import type { AdminPage } from '../lib/types';
@@ -104,6 +104,21 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: AdminPage) =>
         value: `${awaitingApproval + awaitingPublish} assessment(s)`,
         hint: `${awaitingApproval} awaiting approval · ${awaitingPublish} awaiting publish`,
         page: 'marks',
+      });
+    }
+    // M5 finance summary (admin/principal/accounts; teacher has no fee keys).
+    if (data.fees) {
+      cards.push({
+        label: 'Fees collected today',
+        value: fmtINR(data.fees.collections_today_paise),
+        hint: `${data.fees.collections_today_count} payment(s) today — open Fees`,
+        page: 'fees',
+      });
+      cards.push({
+        label: 'Fees outstanding',
+        value: fmtINR(data.fees.outstanding_total_paise),
+        hint: `${data.fees.open_invoices} open invoice(s) · ${data.fees.overdue_count} overdue — open Fees`,
+        page: 'fees',
       });
     }
     if (data.upcoming_events_count !== undefined)

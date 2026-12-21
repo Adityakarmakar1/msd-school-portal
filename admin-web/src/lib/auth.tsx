@@ -24,8 +24,12 @@ interface AuthState {
   user: User | null;
   /** True when the active role may use the admin console at all. */
   isAdminRole: boolean;
-  /** Only school_admin may write; principal/accounts are read-only. */
+  /** Only school_admin may write general admin data; principal/accounts
+   *  are read-only there. */
   canWrite: boolean;
+  /** M5 finance operator: school_admin + accounts may write fees;
+   *  principal reads finance only (writes 403). */
+  canWriteFinance: boolean;
   login: (identifier: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   switchRole: (role: Role) => Promise<void>;
@@ -127,6 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isAdminRole: Boolean(user && ADMIN_ROLES.includes(user.active_role)),
       canWrite: user?.active_role === 'school_admin',
+      canWriteFinance:
+        user?.active_role === 'school_admin' || user?.active_role === 'accounts',
       login,
       logout,
       switchRole,

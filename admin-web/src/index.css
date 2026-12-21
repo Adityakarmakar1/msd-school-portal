@@ -39,6 +39,22 @@ body {
   #report-card-print .data-table tbody tr:hover {
     background: transparent;
   }
+  /* Receipt printing: when printing from the receipt dialog, only the
+     receipt itself is visible (body class set by the print action). */
+  body.printing-receipt * {
+    visibility: hidden;
+  }
+  body.printing-receipt #receipt-print,
+  body.printing-receipt #receipt-print * {
+    visibility: visible;
+  }
+  body.printing-receipt #receipt-print {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: none;
+    box-shadow: none;
+  }
   @page {
     margin: 14mm;
   }

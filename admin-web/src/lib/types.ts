@@ -39,6 +39,7 @@ export interface Student {
   identifier: string;
   admission_no?: string | null;
   section?: string | null;
+  section_id?: string | null;
   grade?: string | null;
   status?: string | null;
   account_status?: string | null;
@@ -358,6 +359,9 @@ export interface RoleDashboard {
     awaiting_approval?: number;
     awaiting_publish?: number;
   };
+  // M5 finance summary (school_admin / principal / accounts only;
+  // teacher dashboard carries no fee keys). Amounts are integer paise.
+  fees?: FinanceSummary;
 }
 
 export type AdminPage =
@@ -372,6 +376,7 @@ export type AdminPage =
   | 'homework'
   | 'marks'
   | 'report-cards'
+  | 'fees'
   | 'notices'
   | 'calendar'
   | 'audit';
@@ -562,4 +567,236 @@ export interface GradeBand {
   remark: string | null;
   is_demo: boolean;
   status: string | null;
+}
+
+/* ---------- M5: fees, invoices, payments, receipts ----------
+ * Shapes per docs/M5_API_CONTRACT.md. Every amount is integer paise (INR);
+ * the UI formats ₹ for display and converts rupee input back to paise.
+ * Online payment is a disabled, labelled adapter — no checkout exists. */
+
+export interface OnlinePaymentState {
+  enabled: boolean;
+  status: string;
+  label: string;
+  message?: string | null;
+  checkout_url: string | null;
+  provider: string | null;
+}
+
+export interface FeeHead {
+  id: string;
+  name: string;
+  code: string;
+  description: string | null;
+  is_demo: boolean;
+  status: 'active' | 'inactive' | string;
+}
+
+export interface FeeStructureItem {
+  id: string;
+  fee_head_id: string;
+  fee_head: string | null;
+  fee_head_code: string | null;
+  amount_paise: number;
+  sort_order: number;
+}
+
+export interface FeeStructure {
+  id: string;
+  grade_id: string;
+  grade: string | null;
+  term_id: string;
+  term: string | null;
+  academic_year_id: string | null;
+  academic_year: string | null;
+  name: string;
+  version: number;
+  due_date: string;
+  items: FeeStructureItem[];
+  total_paise: number;
+  currency: string;
+  late_fee_enabled: boolean;
+  late_fee_amount_paise: number;
+  late_fee_grace_days: number;
+  late_fee_note: string | null;
+  is_demo: boolean;
+  status: 'active' | 'inactive' | 'superseded' | string;
+}
+
+export interface FeeStructurePayload {
+  grade_id: string;
+  term_id: string;
+  name?: string;
+  due_date: string;
+  items: { fee_head_id: string; amount_paise: number }[];
+  late_fee_enabled: boolean;
+  late_fee_amount_paise: number;
+  late_fee_grace_days: number;
+  is_demo?: boolean;
+}
+
+export type InvoiceStatus =
+  | 'unpaid'
+  | 'partially_paid'
+  | 'paid'
+  | 'waived'
+  | 'cancelled'
+  | string;
+
+export interface InvoiceLine {
+  id: string;
+  kind: 'fee' | 'concession' | string;
+  label: string;
+  fee_head_id: string | null;
+  concession_id: string | null;
+  amount_paise: number;
+  sort_order: number;
+}
+
+export type PaymentMode = 'cash' | 'cheque' | 'upi_office' | 'bank_transfer' | 'online';
+export type PaymentStatus = 'pending' | 'recorded' | 'reversed' | 'failed' | string;
+
+export interface FeePayment {
+  id: string;
+  invoice_id: string;
+  student_id: string;
+  amount_paise: number;
+  currency: string;
+  channel: 'manual' | 'online' | string;
+  mode: PaymentMode | string;
+  reference: string | null;
+  idempotency_key: string | null;
+  status: PaymentStatus;
+  paid_on: string | null;
+  recorded_by_user_id: string | null;
+  recorded_by: string | null;
+  provider: string | null;
+  provider_transaction_id: string | null;
+  receipt_id: string | null;
+  receipt_number: string | null;
+  reversed_at: string | null;
+  reversal_reason: string | null;
+  created_at?: string | null;
+}
+
+export interface FeeInvoice {
+  id: string;
+  invoice_number: string;
+  student_id: string;
+  display_name: string;
+  admission_no: string;
+  section: string | null;
+  grade: string | null;
+  term_id: string;
+  term: string | null;
+  academic_year: string | null;
+  fee_structure_id: string;
+  structure_version: number;
+  currency: string;
+  due_date: string;
+  status: InvoiceStatus;
+  is_overdue: boolean;
+  subtotal_paise: number;
+  concession_paise: number;
+  late_fee_paise: number;
+  late_fee_enabled: boolean;
+  total_paise: number;
+  paid_paise: number;
+  waived_paise: number;
+  balance_paise: number;
+  is_demo: boolean;
+  waive_reason: string | null;
+  cancel_reason: string | null;
+  online_payment: OnlinePaymentState;
+  can_pay?: boolean;
+  read_only?: boolean;
+  /** Detail responses only. */
+  lines?: InvoiceLine[];
+  payments?: FeePayment[];
+}
+
+export interface GenerateResult {
+  created_count: number;
+  existing_count: number;
+  skipped: { student_id: string; reason: string }[];
+  invoices: FeeInvoice[];
+}
+
+export interface FeeConcession {
+  id: string;
+  student_id: string;
+  term_id: string | null;
+  fee_head_id: string | null;
+  fee_head: string | null;
+  concession_type: 'fixed' | 'percentage' | string;
+  amount_paise: number;
+  percent_bps: number;
+  applied_amount_paise: number;
+  reason: string;
+  status: 'active' | 'applied' | 'revoked' | string;
+  applied_invoice_id: string | null;
+  revoked_at: string | null;
+  revoke_reason: string | null;
+  created_at?: string | null;
+}
+
+export interface Receipt {
+  id: string;
+  receipt_number: string;
+  sequence: number;
+  payment_id: string;
+  invoice_id: string;
+  invoice_number: string;
+  student_id: string;
+  display_name: string;
+  admission_no: string;
+  academic_year: string | null;
+  amount_paise: number;
+  currency: string;
+  mode: PaymentMode | string;
+  reference: string | null;
+  channel: string | null;
+  payment_status: PaymentStatus | null;
+  is_void: boolean;
+  paid_on: string | null;
+  invoice_status: InvoiceStatus | null;
+  invoice_balance_paise: number | null;
+  issued_at: string | null;
+  is_demo: boolean;
+}
+
+export interface RecordPaymentResult extends FeePayment {
+  invoice: FeeInvoice;
+  idempotent_replay: boolean;
+}
+
+export interface FinanceSummary {
+  currency: string;
+  collections_today_paise: number;
+  collections_today_count: number;
+  outstanding_total_paise: number;
+  open_invoices: number;
+  overdue_count: number;
+  invoices_by_status: Record<string, number>;
+  online_payment: OnlinePaymentState;
+}
+
+export interface StudentFees {
+  student_id: string;
+  admission_no: string;
+  can_pay: boolean;
+  read_only: boolean;
+  summary: {
+    currency: string;
+    outstanding_paise: number;
+    open_invoices: number;
+    overdue_count: number;
+    next_due_date: string | null;
+    next_due_amount_paise: number | null;
+    next_due_invoice_id: string | null;
+    online_payment: OnlinePaymentState;
+  };
+  invoices: FeeInvoice[];
+  payments: FeePayment[];
+  online_payment: OnlinePaymentState;
 }

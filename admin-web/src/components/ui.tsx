@@ -162,13 +162,15 @@ export function StatusPill({ status }: { status?: string | null }) {
   const s = status.toLowerCase();
   const cls =
     s === 'active' || s === 'ok' || s === 'published' || s === 'present' || s === 'submitted' ||
-          s === 'approved' || s === 'completed' || s === 'done'
+          s === 'approved' || s === 'completed' || s === 'done' || s === 'paid' ||
+          s === 'recorded' || s === 'applied'
       ? 'bg-success/10 text-success border-success/30'
       : s === 'pending_activation' || s === 'pending' || s === 'draft' || s === 'duplicate' ||
-          s === 'late' || s === 'scheduled' || s === 'not_started'
+          s === 'late' || s === 'scheduled' || s === 'not_started' || s === 'unpaid' ||
+          s === 'partially_paid'
         ? 'bg-accentSurface text-accentText border-gold/40'
         : s === 'disabled' || s === 'inactive' || s === 'error' || s === 'absent' || s === 'expired' ||
-          s === 'overdue'
+          s === 'overdue' || s === 'reversed' || s === 'failed' || s === 'void'
           ? 'bg-danger/10 text-danger border-danger/30'
           : s === 'locked'
             ? 'bg-navy/10 text-navy border-navy/30'

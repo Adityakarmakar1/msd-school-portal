@@ -6,7 +6,7 @@ import { Button, ErrorBanner, Field, Input, LogoTile } from '../components/ui';
 const DEMO_ACCOUNTS: { identifier: string; role: string }[] = [
   { identifier: 'admin@demo.msd', role: 'School Admin (full access)' },
   { identifier: 'principal@demo.msd', role: 'Principal (read-only + audit)' },
-  { identifier: 'accounts@demo.msd', role: 'Accounts (read students/dashboard)' },
+  { identifier: 'accounts@demo.msd', role: 'Accounts (fees & collections)' },
   { identifier: 'teacher@demo.msd', role: 'Teacher — no admin console' },
   { identifier: 'guardian@demo.msd', role: 'Guardian — no admin console' },
   { identifier: 'student@demo.msd', role: 'Student — no admin console' },

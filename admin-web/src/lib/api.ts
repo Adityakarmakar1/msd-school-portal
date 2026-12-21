@@ -573,3 +573,140 @@ export const m4Api = {
     }
   },
 };
+
+/* ---------- M5 API (fees / invoices / payments / receipts) ----------
+ * Endpoints per docs/M5_API_CONTRACT.md. Amounts are integer paise.
+ * Finance write roles: school_admin + accounts. Principal reads (writes
+ * 403); teacher/student/guardian have no admin-console fee access. */
+
+import type {
+  FeeConcession,
+  FeeHead,
+  FeeInvoice,
+  FeePayment,
+  FeeStructure,
+  FeeStructurePayload,
+  FinanceSummary,
+  GenerateResult,
+  OnlinePaymentState,
+  Receipt,
+  RecordPaymentResult,
+  StudentFees,
+} from './types';
+
+/** Format integer paise as ₹ with Indian (lakh) grouping, e.g. ₹1,60,000.50.
+ *  Paise are shown only when non-zero so whole rupees stay clean. */
+export function fmtINR(paise: number | null | undefined): string {
+  if (paise === null || paise === undefined || !Number.isFinite(paise)) return '—';
+  const negative = paise < 0;
+  const abs = Math.abs(Math.round(paise));
+  const rupees = Math.floor(abs / 100);
+  const rem = abs % 100;
+  const grouped = rupees.toLocaleString('en-IN');
+  const body = rem === 0 ? grouped : `${grouped}.${String(rem).padStart(2, '0')}`;
+  return `${negative ? '−' : ''}₹${body}`;
+}
+
+/** Parse a rupee input string into integer paise. Returns null when the
+ *  input is not a valid non-negative amount with at most 2 decimal places.
+ *  String-based parsing avoids float rounding (e.g. 0.1 + 0.2 traps). */
+export function parseRupeesToPaise(input: string): number | null {
+  const cleaned = input.trim().replace(/[₹,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const [whole, frac = ''] = cleaned.split('.');
+  const paise = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return Number.isSafeInteger(paise) ? paise : null;
+}
+
+/** Paise → plain rupee string for form inputs (no grouping/symbol). */
+export function paiseToRupeeInput(paise: number): string {
+  const rupees = Math.floor(Math.abs(paise) / 100);
+  const rem = Math.abs(paise) % 100;
+  const body = rem === 0 ? String(rupees) : `${rupees}.${String(rem).padStart(2, '0')}`;
+  return paise < 0 ? `-${body}` : body;
+}
+
+export const m5Api = {
+  summary: () => api.get<FinanceSummary>('/finance/summary'),
+  onlinePaymentStatus: () => api.get<OnlinePaymentState>('/finance/online-payment/status'),
+
+  feeHeads: async (): Promise<FeeHead[]> =>
+    (await api.get<{ fee_heads: FeeHead[] }>('/finance/fee-heads')).fee_heads ?? [],
+  createFeeHead: (payload: { name: string; code: string; description?: string }) =>
+    api.post<FeeHead>('/finance/fee-heads', payload),
+  updateFeeHead: (id: string, payload: { name?: string; description?: string; status?: string }) =>
+    api.patch<FeeHead>(`/finance/fee-heads/${id}`, payload),
+  deactivateFeeHead: (id: string) => api.delete<FeeHead>(`/finance/fee-heads/${id}`),
+
+  structures: async (filters: { grade_id?: string; term_id?: string; status?: string }) =>
+    (
+      await api.get<{ fee_structures: FeeStructure[] }>(
+        `/finance/fee-structures${qs(filters)}`,
+      )
+    ).fee_structures ?? [],
+  createStructure: (payload: FeeStructurePayload) =>
+    api.post<FeeStructure>('/finance/fee-structures', payload),
+  /** Full edit only while no invoices exist; afterwards the API returns 409
+   *  for amount/date/late-fee changes (create a new version instead). */
+  updateStructure: (id: string, payload: Partial<FeeStructurePayload> & { status?: string }) =>
+    api.patch<FeeStructure>(`/finance/fee-structures/${id}`, payload),
+  deactivateStructure: (id: string) =>
+    api.delete<FeeStructure>(`/finance/fee-structures/${id}`),
+
+  invoices: async (filters: {
+    student_id?: string;
+    term_id?: string;
+    status?: string;
+    section_id?: string;
+    grade_id?: string;
+  }) =>
+    (await api.get<{ invoices: FeeInvoice[] }>(`/finance/invoices${qs(filters)}`)).invoices ??
+    [],
+  invoice: (id: string) => api.get<FeeInvoice>(`/finance/invoices/${id}`),
+  generateInvoices: (payload: {
+    term_id: string;
+    student_id?: string;
+    section_id?: string;
+    grade_id?: string;
+    fee_structure_id?: string;
+    due_date?: string;
+    allow_additional?: boolean;
+  }) => api.post<GenerateResult>('/finance/invoices/generate', payload),
+  waiveInvoice: (id: string, reason: string) =>
+    api.post<FeeInvoice>(`/finance/invoices/${id}/waive`, { reason }),
+  cancelInvoice: (id: string, reason: string) =>
+    api.post<FeeInvoice>(`/finance/invoices/${id}/cancel`, { reason }),
+
+  concessions: async (filters: { student_id?: string; status?: string }) =>
+    (
+      await api.get<{ concessions: FeeConcession[] }>(`/finance/concessions${qs(filters)}`)
+    ).concessions ?? [],
+  createConcession: (payload: {
+    student_id: string;
+    term_id?: string;
+    fee_head_id?: string;
+    concession_type: 'fixed' | 'percentage';
+    amount_paise?: number;
+    percent_bps?: number;
+    reason: string;
+  }) => api.post<FeeConcession>('/finance/concessions', payload),
+  revokeConcession: (id: string, reason: string) =>
+    api.post<FeeConcession>(`/finance/concessions/${id}/revoke`, { reason }),
+
+  recordPayment: (payload: {
+    invoice_id: string;
+    amount_paise: number;
+    mode: 'cash' | 'cheque' | 'upi_office' | 'bank_transfer';
+    reference?: string;
+    idempotency_key: string;
+    paid_on?: string;
+  }) => api.post<RecordPaymentResult>('/finance/payments', payload),
+  payments: async (filters: { invoice_id?: string; student_id?: string; status?: string }) =>
+    (await api.get<{ payments: FeePayment[] }>(`/finance/payments${qs(filters)}`)).payments ??
+    [],
+  reversePayment: (id: string, reason: string) =>
+    api.post<FeePayment>(`/finance/payments/${id}/reverse`, { reason }),
+  receipt: (id: string) => api.get<Receipt>(`/receipts/${id}`),
+
+  studentFees: (studentId: string) => api.get<StudentFees>(`/fees/students/${studentId}`),
+};

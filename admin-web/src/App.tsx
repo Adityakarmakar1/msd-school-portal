@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { roleLabel, useAuth } from './lib/auth';
 import type { AdminPage, Role } from './lib/types';
 import { Button, LogoTile, Select } from './components/ui';
@@ -17,6 +17,7 @@ import { CalendarPage } from './pages/Calendar';
 import { HomeworkPage } from './pages/Homework';
 import { MarksPage } from './pages/Marks';
 import { ReportCardsPage } from './pages/ReportCards';
+import { FeesPage } from './pages/Fees';
 
 type PageKey = AdminPage;
 
@@ -36,19 +37,28 @@ const NAV: { key: PageKey; label: string; roles: Role[] }[] = [
   { key: 'homework', label: 'Homework', roles: ['school_admin', 'principal'] },
   { key: 'marks', label: 'Marks', roles: ['school_admin', 'principal'] },
   { key: 'report-cards', label: 'Report Cards', roles: ['school_admin', 'principal'] },
+  // M5 finance: accounts + admin full, principal read-only (teacher 403).
+  { key: 'fees', label: 'Fees', roles: ALL_ADMIN },
   { key: 'notices', label: 'Notices', roles: ALL_ADMIN },
   { key: 'calendar', label: 'Calendar', roles: ALL_ADMIN },
   { key: 'audit', label: 'Audit Log', roles: ALL_ADMIN },
-];
-
-const LATER: { label: string; milestone: string }[] = [
-  { label: 'Fees', milestone: 'M5' },
 ];
 
 export default function App() {
   const { user, isAdminRole } = useAuth();
   const [page, setPage] = useState<PageKey>('dashboard');
   const visibleNav = NAV.filter((item) => user && item.roles.includes(user.active_role));
+
+  // Accounts is the finance operator (M5): land on Fees when signing in or
+  // switching into that role. Navigating away afterwards is left alone.
+  const prevRole = useRef<Role | null>(null);
+  useEffect(() => {
+    const role = user?.active_role ?? null;
+    if (role !== prevRole.current) {
+      prevRole.current = role;
+      if (role === 'accounts') setPage('fees');
+    }
+  }, [user?.active_role]);
 
   // A role switch can make the open page unavailable (e.g. Attendance as
   // Accounts) — fall back to the dashboard instead of a 403 page.
@@ -91,28 +101,9 @@ export default function App() {
               </li>
             ))}
           </ul>
-          <p className="mb-1 mt-6 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">
-            Later milestones
-          </p>
-          <ul className="space-y-0.5">
-            {LATER.map((item) => (
-              <li key={item.label}>
-                <span
-                  className="flex cursor-not-allowed items-center justify-between rounded-md px-3 py-2 text-sm text-white/40"
-                  aria-disabled="true"
-                  title={`Planned for ${item.milestone} — not built yet`}
-                >
-                  {item.label}
-                  <span className="rounded-full border border-white/20 px-1.5 py-px text-[10px] font-medium">
-                    {item.milestone} · later
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
         </nav>
         <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-relaxed text-white/50">
-          M4 build · synthetic demo data only. No real student records.
+          M5 build · synthetic demo data only. No real student records.
         </p>
       </aside>
 
@@ -131,6 +122,7 @@ export default function App() {
           {page === 'homework' ? <HomeworkPage /> : null}
           {page === 'marks' ? <MarksPage /> : null}
           {page === 'report-cards' ? <ReportCardsPage /> : null}
+          {page === 'fees' ? <FeesPage /> : null}
           {page === 'notices' ? <NoticesPage /> : null}
           {page === 'calendar' ? <CalendarPage /> : null}
           {page === 'audit' ? <AuditPage /> : null}

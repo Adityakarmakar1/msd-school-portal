@@ -1,7 +1,7 @@
-# MSD School Portal — Admin Web (M4)
+# MSD School Portal — Admin Web (M5)
 
 Desktop admin console for school staff, built against
-[`../docs/M2_API_CONTRACT.md`](../docs/M2_API_CONTRACT.md), M3 and M4 contracts in `../docs/`. React + TypeScript +
+[`../docs/M2_API_CONTRACT.md`](../docs/M2_API_CONTRACT.md), M3, M4 and M5 contracts in `../docs/`. React + TypeScript +
 Vite + Tailwind, small hand-rolled components (no UI kit). **Synthetic/demo
 data only** — no real student records, no secrets in this app.
 
@@ -46,7 +46,7 @@ form on click.
 | ---------------------- | ------------ | ------------------------------------------------ |
 | `admin@demo.msd`       | school_admin | Full read/write                                  |
 | `principal@demo.msd`   | principal    | Read-only everywhere + audit log                 |
-| `accounts@demo.msd`    | accounts     | Read-only; backend limits it to students/dashboard (other screens show a permission message) |
+| `accounts@demo.msd`    | accounts     | Finance operator: full Fees console (lands there on sign-in); read-only students/dashboard; academics/attendance hidden (403) |
 | `teacher@demo.msd`     | teacher      | No console — "admin console is for school staff" notice |
 | `guardian@demo.msd`    | guardian     | No console (same notice)                         |
 | `student@demo.msd`     | student      | No console (same notice)                         |
@@ -96,8 +96,32 @@ attendance %, print-friendly layout via a print stylesheet, demo-labelled
 grade-band configuration with admin editing). Dashboard cards for homework
 completion and marks awaiting approval/publish click through to those pages.
 Homework/Marks/Report Cards are hidden for Accounts (backend 403) and
-read-only for Principal. **Fees (M5)** remains a disabled "later milestone"
-item. Every screen has loading / empty / error states; there are no dummy
+read-only for Principal.
+
+M5 adds **Fees** (Accounts + School Admin full, Principal read-only,
+teacher/student/guardian no console access; Accounts lands on Fees):
+collections summary cards (collections today, outstanding, overdue
+count/amount, paid/partially-paid/unpaid) click through to filtered
+invoice/payment lists; fee heads + versioned fee structures (create/edit,
+superseded versions shown, 409 on editing an invoiced structure surfaced
+with a "new version" path, late-fee config default off and demo-labelled);
+invoices with grade/section/term/status/overdue/search filters, idempotent
+generation by section/grade/student with created/existing/skipped summary,
+invoice detail with snapshot line items, waive/cancel and concessions
+add/revoke (all reason-required and confirmed); manual office payment
+recording (cash/cheque/UPI-at-office/bank, ₹ input converted to integer
+paise, partial allowed, overpay refused, one idempotency key per form
+attempt so retries cannot double-record) with a printable receipt (logo in
+white tile, DEMO badge, print stylesheet; reversed payments' receipts print
+as VOID and stay in the ledger); payments ledger with reversal; per-student
+fee ledger timeline with outstanding balance; dashboard fee cards for
+admin/principal/accounts. Amounts display as ₹ with Indian (lakh) grouping.
+**Online payment is a disabled, labelled adapter** ("Online payment not
+enabled — school to choose provider") — no checkout exists. Note: Accounts
+cannot read `/admin/grades|terms|sections`, so its grade/term/section
+choices are derived from fee structures + the student list (labelled in the
+UI); creating the first structure for a brand-new grade/term needs School
+Admin. Every screen has loading / empty / error states; there are no dummy
 buttons.
 
 Design: 240px navy (`#102A42`) sidebar, 64px toolbar, gold (`#D89A15`,
