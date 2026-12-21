@@ -1,4 +1,4 @@
-"""MSD Portal API — FastAPI modular monolith (M2 identity + admin core)."""
+"""MSD Portal API — FastAPI modular monolith (M2 identity/admin + M3 attendance/notices/calendar/dashboards)."""
 from __future__ import annotations
 
 import uuid
@@ -10,7 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.db import SessionLocal, init_db
 from app.core.errors import install_error_handlers
-from app.modules import academics, admin, audit, identity, timetable
+from app.modules import (academics, admin, attendance, audit,
+                         calendar_events, dashboard, identity, notices,
+                         notifications, timetable)
 
 
 @asynccontextmanager
@@ -55,5 +57,7 @@ def _health() -> dict:
 app.get("/health", tags=["health"])(_health)
 app.get("/v1/health", tags=["health"])(_health)
 
-for module in (identity, admin, academics, timetable, audit):
+for module in (identity, admin, academics, timetable, audit,
+               attendance, notifications, notices, calendar_events,
+               dashboard):
     app.include_router(module.router, prefix="/v1")

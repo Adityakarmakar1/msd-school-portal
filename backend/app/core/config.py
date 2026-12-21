@@ -35,8 +35,18 @@ class Settings:
         ).split(",") if o.strip()])
     seed_demo: bool = field(default_factory=lambda:
                             os.environ.get("MSD_SEED_DEMO", "false").lower() == "true")
+    # School-local timezone for "today" (attendance pending, dashboards).
+    # PRD specifies Asia/Kolkata; override only if the school confirms.
+    school_timezone: str = field(default_factory=lambda:
+                                 os.environ.get("SCHOOL_TIMEZONE", "Asia/Kolkata"))
+    # Attendance auto-lock window is UNDECIDED school policy (PRD §16).
+    # Default 0 = manual lock by school_admin only. If set > 0, a submitted
+    # session lazily transitions to locked once this many hours have passed
+    # since submission (checked on access; there is no scheduler).
+    attendance_lock_after_hours: int = field(default_factory=lambda: int(
+        os.environ.get("ATTENDANCE_LOCK_AFTER_HOURS", "0")))
     service_name: str = "msd-portal-api"
-    version: str = "0.2.0-m2"
+    version: str = "0.3.0-m3"
 
 
 settings = Settings()

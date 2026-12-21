@@ -7,17 +7,19 @@ existing accounts.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import SessionLocal, init_db
 from app.core.security import hash_password, utcnow
-from app.models import (AcademicYear, Enrollment, Grade, Guardian,
-                        GuardianStudentLink, Period, RoleGrant, School,
-                        Section, StaffAssignment, Student, Subject, Term,
-                        TimetableVersion, User)
+from app.modules.scope import school_today
+from app.models import (AcademicYear, AttendanceRecord, AttendanceSession,
+                        CalendarEvent, Enrollment, Grade, Guardian,
+                        GuardianStudentLink, Notice, Period, RoleGrant,
+                        School, Section, StaffAssignment, Student, Subject,
+                        Term, TimetableVersion, User)
 
 DEMO_PASSWORD = "Demo@12345"
 # One hash reused for every synthetic demo account (seed speed); each real
@@ -44,6 +46,114 @@ def _user(db: Session, school: School, identifier: str, display_name: str,
         _get_or_create(db, RoleGrant, user_id=user.id, role=role,
                        defaults={"school_id": school.id})
     return user
+
+
+
+def _past_school_days(count: int = 10) -> list[date]:
+    """The last `count` weekdays (Mon-Fri) before today, oldest first."""
+    days: list[date] = []
+    cursor = school_today() - timedelta(days=1)
+    while len(days) < count:
+        if cursor.weekday() < 5:
+            days.append(cursor)
+        cursor -= timedelta(days=1)
+    return list(reversed(days))
+
+
+def _seed_m3(db: Session, school: School, admin_user: User, teacher: User,
+             teacher2: User, grade_v: Grade, grade_viii: Grade,
+             sec_vb: Section, sec_viiia: Section, sec_viiib: Section,
+             students_by_section: dict[str, list[Student]]) -> dict:
+    """M3 synthetic data: attendance history, notices, calendar events.
+
+    Idempotent (get-or-create on natural keys) and never overwrites
+    existing rows, so re-running after real use changes nothing.
+    Seeded history is inserted directly: no absence/notice notifications
+    are backfilled for it (in-app alerts start from live submissions).
+    """
+    now = utcnow()
+    submitters = {sec_viiia.id: teacher, sec_vb.id: teacher2,
+                  sec_viiib.id: admin_user}  # VIII-B has no assigned teacher
+    sessions = records = 0
+    for section in (sec_viiia, sec_viiib, sec_vb):
+        submitter = submitters[section.id]
+        roster = students_by_section.get(section.id, [])
+        for day_index, day in enumerate(_past_school_days(10)):
+            session = _get_or_create(
+                db, AttendanceSession, school_id=school.id,
+                section_id=section.id, session_date=day,
+                defaults={"status": "submitted",
+                          "created_by_user_id": submitter.id,
+                          "submitted_by_user_id": submitter.id,
+                          "submitted_at": datetime.combine(
+                              day, time(3, 30), tzinfo=timezone.utc)})
+            sessions += 1
+            for index, student in enumerate(roster):
+                # Deterministic mostly-present pattern (~92% present+late).
+                code = (index * 7 + day_index * 3) % 25
+                status = ("absent" if code == 0 else
+                          "late" if code == 1 else
+                          "leave" if code == 2 else "present")
+                _get_or_create(
+                    db, AttendanceRecord, session_id=session.id,
+                    student_id=student.id,
+                    defaults={"school_id": school.id, "status": status,
+                              "marked_by_user_id": submitter.id})
+                records += 1
+    # Today's register for VIII-A left as an unsubmitted draft so the
+    # teacher pending list is non-empty in the demo (any weekday).
+    _get_or_create(db, AttendanceSession, school_id=school.id,
+                   section_id=sec_viiia.id, session_date=school_today(),
+                   defaults={"status": "draft",
+                             "created_by_user_id": teacher.id})
+
+    notices = [
+        ("Welcome to the MSD demo portal (synthetic)", admin_user,
+         "whole_school", None, "general", True, False, "published"),
+        ("Grade VIII demo assessment week", admin_user,
+         "grade", grade_viii.id, "exam", False, True, "published"),
+        ("VIII-A demo class reminder", teacher,
+         "section", sec_viiia.id, "academic", False, False, "published"),
+        ("Guardian demo update", admin_user,
+         "role", "guardian", "general", False, False, "published"),
+        ("Draft demo notice (not published)", admin_user,
+         "whole_school", None, "general", False, False, "draft"),
+    ]
+    for title, author, audience_type, ref, category, pinned, ack, status in notices:
+        _get_or_create(
+            db, Notice, school_id=school.id, title=title,
+            defaults={"author_user_id": author.id,
+                      "body": "Synthetic demo notice. No real school "
+                              "information.",
+                      "category": category, "audience_type": audience_type,
+                      "audience_ref": ref, "status": status,
+                      "pinned": pinned, "requires_ack": ack,
+                      "publish_at": now - timedelta(days=1)
+                      if status == "published" else None,
+                      "published_at": now - timedelta(days=1)
+                      if status == "published" else None,
+                      "expires_at": now + timedelta(days=30)})
+
+    events = [
+        ("Demo whole-school assembly", 3, "whole_school", None, "Assembly hall"),
+        ("Grade VIII demo science exhibition", 7, "grade", grade_viii.id, "Science block"),
+        ("VIII-A demo parent-teacher meeting", 10, "section", sec_viiia.id, "Room R-201"),
+        ("Demo staff briefing", 5, "role", "staff", "Staff room"),
+    ]
+    for title, in_days, audience_type, ref, location in events:
+        starts = (now + timedelta(days=in_days)).replace(
+            hour=3, minute=30, second=0, microsecond=0)  # 09:00 IST
+        _get_or_create(
+            db, CalendarEvent, school_id=school.id, title=title,
+            defaults={"author_user_id": admin_user.id,
+                      "description": "Synthetic demo event.",
+                      "category": "event", "starts_at": starts,
+                      "ends_at": starts + timedelta(hours=1),
+                      "all_day": False, "location": location,
+                      "audience_type": audience_type, "audience_ref": ref,
+                      "status": "published"})
+    return {"attendance_sessions": sessions, "attendance_records": records,
+            "notices": len(notices), "calendar_events": len(events)}
 
 
 def seed_demo(db: Session) -> dict:
@@ -77,7 +187,8 @@ def seed_demo(db: Session) -> dict:
         subjects[name] = _get_or_create(db, Subject, school_id=school.id,
                                         name=name, defaults={"code": code})
 
-    _user(db, school, "admin@demo.msd", "Demo Admin", ["school_admin"])
+    admin_user = _user(db, school, "admin@demo.msd", "Demo Admin",
+                       ["school_admin"])
     _user(db, school, "principal@demo.msd", "Demo Principal", ["principal"])
     _user(db, school, "accounts@demo.msd", "Demo Accounts", ["accounts"])
     teacher = _user(db, school, "teacher@demo.msd", "Demo Teacher", ["teacher"])
@@ -106,12 +217,14 @@ def seed_demo(db: Session) -> dict:
         ("student12@demo.msd", "Myra Joshi", "MSD1012", sec_vb),
     ]
     students: dict[str, Student] = {}
+    students_by_section: dict[str, list[Student]] = {}
     for identifier, name, admission_no, section in roster:
         user = _user(db, school, identifier, name, ["student"])
         student = _get_or_create(db, Student, user_id=user.id,
                                  defaults={"school_id": school.id,
                                            "admission_no": admission_no})
         students[identifier] = student
+        students_by_section.setdefault(section.id, []).append(student)
         _get_or_create(db, Enrollment, student_id=student.id,
                        section_id=section.id, academic_year_id=year.id,
                        defaults={"school_id": school.id})
@@ -158,8 +271,11 @@ def seed_demo(db: Session) -> dict:
                                  "teacher_user_id": period_teacher.id,
                                  "start_time": start, "end_time": end,
                                  "room": room})
+    m3 = _seed_m3(db, school, admin_user, teacher, teacher2,
+                  grade_v, grade_viii, sec_vb, sec_viiia, sec_viiib,
+                  students_by_section)
     db.commit()
-    return {"school": school.name, "students": len(students)}
+    return {"school": school.name, "students": len(students), **m3}
 
 
 def main() -> None:

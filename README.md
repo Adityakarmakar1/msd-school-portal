@@ -238,3 +238,83 @@ seeding only when `MSD_SEED_DEMO=true`.
 - Admin web: no silent token refresh (re-login on expiry), no edit-in-place forms
   for PATCH resources, no teacher-assignment screen yet (API exists), desktop-first.
 - Android app still uses synthetic in-app data; wiring it to this API is M3.
+
+---
+
+## M3 step 1 — Attendance, notices, calendar, dashboards (backend only)
+
+Backend milestone M3 step 1 is delivered in `backend/` (admin-web and Android
+wiring are later M3 steps; both still show their M2/demo states). Full endpoint
+shapes, authz matrix and error cases: **`docs/M3_API_CONTRACT.md`** — admin and
+Android steps build against that contract.
+
+### What's real in M3 step 1
+
+- **Attendance (TCH-04/ADM-04):** one register per section+date,
+  `draft → submitted → locked`; bulk mark-all-present with per-student
+  exceptions, draft save, submit blocked (`422` + unmarked list) until every
+  enrolled student is marked, idempotent re-submit, admin lock, admin
+  unlock/correction after submit/lock with mandatory reason and audited
+  before/after. Reads: student own, guardian actively-linked child, teacher
+  assigned-section summary + pending list, admin/principal overview by date.
+  Accounts has no attendance access. Summary % = (present+late)/total over
+  submitted/locked days, explicit `null` before any submitted day.
+  Lock-window policy is undecided (PRD §16): **manual admin lock by default**
+  (`ATTENDANCE_LOCK_AFTER_HOURS=0`; `>0` enables lazy auto-lock).
+- **Absence notifications + in-app inbox:** submitting marks absent students'
+  actively-linked guardians **and** the student account with a real in-app
+  notification (dedupe keys make re-submit/unlock-resubmit safe). Notice and
+  calendar publishes also notify their primary audience. List/unread-count/
+  mark-read/mark-all-read endpoints. **Push/SMS remain disabled labelled
+  adapters** — every notification carries `delivery_status:"push_disabled"`;
+  nothing pretends a push was sent.
+- **Notices (ADM-07/COMMON-02):** audience-scoped (whole school / grade /
+  section / role), draft → publish, pinned, scheduled `publish_at`, expiry,
+  per-user read + acknowledge. School admin publishes to any audience;
+  **teachers may publish only to their own assigned sections** (enforced:
+  other audiences 403, unassigned section 404). Principal read-only.
+  Inbox resolves audience from active role + enrollments + active guardian
+  links; expired/scheduled notices are excluded from inboxes.
+- **Calendar:** audience-scoped events, admin CRUD (principal read-only),
+  date-range listing for every role in scope, drafts admin/principal-only.
+- **Role dashboards:** `GET /v1/dashboard` shape by active role — student
+  (attendance summary, today's published-timetable periods, unread/latest
+  notices, upcoming events), guardian (per linked child), teacher (assigned
+  sections, pending attendance today, today's timetable), school_admin
+  (M2 counts + attendance submitted/pending today, notices, events),
+  principal read-only variant, accounts minimal. All aggregates from the DB;
+  missing data is explicit `null`/empty.
+- **Seed (synthetic, idempotent):** past 10 school days of submitted
+  attendance for all seeded sections (deterministic mostly-present pattern),
+  today's VIII-A register left as an unsubmitted draft so pending is
+  non-empty, 4 published notices + 1 draft, 4 upcoming calendar events.
+  Re-running the seed creates no duplicates and backfills no notifications.
+- **Migration:** Alembic `0002` adds the six M3 tables (attendance sessions/
+  records, notifications, notices, notice reads, calendar events);
+  `create_all` still works for SQLite dev/tests as in M2.
+
+### M3 step 1 verification
+
+- Backend: `cd backend && .venv/bin/python -m pytest tests -q` →
+  **44 passed** (30 M2 + 14 new in `tests/test_m3.py`: lifecycle
+  draft→bulk→submit→lock, unmarked validation, idempotent re-submit with no
+  duplicate notifications, linked-guardian-only absence alerts, authz matrix
+  incl. unassigned teacher / other child / inactive link / peer / accounts /
+  principal-write denial, admin unlock/correction + audit, summary %
+  arithmetic + null, notice audience matrix + read/ack + teacher section
+  scope, calendar scoping/range/CRUD, dashboards per role, seed idempotency).
+- Seed run twice on a temp DB: identical counts, no duplicates. Live uvicorn
+  smoke: teacher login, dashboard, attendance pending (see delivery report).
+
+### M3 step 1 honest gaps
+
+- No push/SMS/email provider, device tokens or delivery receipts — in-app
+  inbox only, labelled `push_disabled`.
+- Scheduled notices become inbox-visible at `publish_at` but send no
+  notification then (no scheduler/worker yet).
+- No leave applications, correction *requests* (admin corrects directly),
+  substitute-teacher grants, offline draft sync, attendance export, notice
+  attachments or recipient-count preview yet.
+- Admin-web and Android are not yet wired to the M3 endpoints (next steps).
+- Postgres still implemented-but-unproven against a real server (as in M2);
+  migration `0002` verified on SQLite.

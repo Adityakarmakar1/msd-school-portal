@@ -262,3 +262,148 @@ class AuditEvent(Base, TimestampMixin):
     meta: Mapped[str] = mapped_column("metadata", Text, default="{}")
     request_id: Mapped[str] = mapped_column(String(64), default="")
     status: Mapped[str] = mapped_column(String(30), default="recorded")
+
+
+# --------------------------------------------------------------------- M3
+# Attendance, in-app notifications, notices, calendar (M3 step 1 backend).
+# Push/SMS are NOT implemented: notifications are in-app records with
+# delivery_status="push_disabled" until the school approves a provider.
+
+ATTENDANCE_STATUSES = ("present", "absent", "late", "leave")
+ATTENDANCE_SESSION_STATUSES = ("draft", "submitted", "locked")
+NOTIFICATION_CATEGORIES = ("attendance_absence", "notice", "calendar", "system")
+AUDIENCE_TYPES = ("whole_school", "grade", "section", "role")
+# audience_ref for audience_type="role": one of ROLES, or "staff" for
+# teacher+school_admin+principal+accounts.
+AUDIENCE_ROLES = ROLES + ("staff",)
+
+
+class AttendanceSession(Base, TimestampMixin):
+    """One attendance register per section per date.
+
+    Lifecycle: draft -> submitted -> locked. Admin may unlock
+    (locked -> submitted, submitted -> draft) with a reason, and may
+    correct records after submit/lock; both are audited. There is no
+    school-approved auto-lock window yet: locking is manual by
+    school_admin unless ATTENDANCE_LOCK_AFTER_HOURS is configured > 0
+    (see app.core.config; labelled default, policy undecided in PRD).
+    """
+    __tablename__ = "attendance_sessions"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "section_id", "session_date",
+        name="uq_attendance_session_section_date"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    section_id: Mapped[str] = mapped_column(ForeignKey("sections.id"), index=True)
+    session_date: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    submitted_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    locked_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+
+
+class AttendanceRecord(Base, TimestampMixin):
+    __tablename__ = "attendance_records"
+    __table_args__ = (UniqueConstraint(
+        "session_id", "student_id", name="uq_attendance_record_per_student"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("attendance_sessions.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    status: Mapped[str] = mapped_column(String(30))  # ATTENDANCE_STATUSES
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    marked_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+
+
+class Notification(Base, TimestampMixin):
+    """In-app inbox record. Push delivery is a disabled, labelled adapter:
+    delivery_status stays "push_disabled"; nothing pretends a push was sent.
+    dedupe_key makes re-submits/re-publishes idempotent per recipient.
+    """
+    __tablename__ = "notifications"
+    __table_args__ = (UniqueConstraint(
+        "user_id", "dedupe_key", name="uq_notification_dedupe_per_user"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    category: Mapped[str] = mapped_column(String(50), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text, default="")
+    related_type: Mapped[str] = mapped_column(String(50), default="")
+    related_id: Mapped[str] = mapped_column(String(100), default="")
+    student_id: Mapped[str | None] = mapped_column(
+        ForeignKey("students.id"), nullable=True, index=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    delivery_status: Mapped[str] = mapped_column(
+        String(30), default="push_disabled")
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+
+
+class Notice(Base, TimestampMixin):
+    """Audience-scoped notice. audience_ref holds a grade id, section id or
+    role name depending on audience_type; null for whole_school.
+    status draft|published; a future publish_at means scheduled (not yet
+    visible in inboxes); expires_at removes it from inboxes.
+    """
+    __tablename__ = "notices"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    author_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(50), default="general")
+    audience_type: Mapped[str] = mapped_column(String(30), default="whole_school")
+    audience_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    requires_ack: Mapped[bool] = mapped_column(Boolean, default=False)
+    publish_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+
+
+class NoticeRead(Base, TimestampMixin):
+    __tablename__ = "notice_reads"
+    __table_args__ = (UniqueConstraint(
+        "notice_id", "user_id", name="uq_notice_read_per_user"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    notice_id: Mapped[str] = mapped_column(ForeignKey("notices.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+
+
+class CalendarEvent(Base, TimestampMixin):
+    """Audience-scoped calendar event (same audience rules as Notice).
+    status draft|published; only school_admin writes, principal reads.
+    """
+    __tablename__ = "calendar_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    author_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str] = mapped_column(String(50), default="event")
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    location: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    audience_type: Mapped[str] = mapped_column(String(30), default="whole_school")
+    audience_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="published")

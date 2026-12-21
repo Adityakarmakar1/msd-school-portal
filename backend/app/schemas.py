@@ -1,7 +1,7 @@
 """Pydantic v2 request schemas (responses are plain dicts per contract)."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -165,3 +165,91 @@ class PeriodIn(BaseModel):
         if not (0 <= h <= 23 and 0 <= m <= 59):
             raise ValueError("time must be HH:MM")
         return f"{h:02d}:{m:02d}"
+
+
+# --------------------------------------------------------------------- M3
+
+
+class AttendanceSessionIn(BaseModel):
+    section_id: str
+    date: date
+
+
+class AttendanceMarkIn(BaseModel):
+    student_id: str
+    status: str = Field(pattern="^(present|absent|late|leave)$")
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AttendanceMarksIn(BaseModel):
+    """Bulk upsert. With mark_all_present=true every enrolled student is
+    first set present, then `marks` are applied as exceptions."""
+    marks: list[AttendanceMarkIn] = []
+    mark_all_present: bool = False
+
+
+class AttendanceCorrectionIn(BaseModel):
+    reason: str = Field(min_length=1)
+    marks: list[AttendanceMarkIn] = Field(min_length=1)
+
+
+class AttendanceUnlockIn(BaseModel):
+    reason: str = Field(min_length=1)
+
+
+class NoticeIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    body: str = ""
+    category: str = Field(default="general", min_length=1, max_length=50)
+    audience_type: str = Field(
+        default="whole_school",
+        pattern="^(whole_school|grade|section|role)$")
+    audience_ref: str | None = None
+    pinned: bool = False
+    requires_ack: bool = False
+    publish_at: datetime | None = None
+    expires_at: datetime | None = None
+    # Create directly as published (same scope rules as publish endpoint).
+    publish: bool = False
+
+
+class NoticePatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    body: str | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=50)
+    audience_type: str | None = Field(
+        default=None, pattern="^(whole_school|grade|section|role)$")
+    audience_ref: str | None = None
+    pinned: bool | None = None
+    requires_ack: bool | None = None
+    publish_at: datetime | None = None
+    expires_at: datetime | None = None
+
+
+class CalendarEventIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    description: str | None = None
+    category: str = Field(default="event", min_length=1, max_length=50)
+    starts_at: datetime
+    ends_at: datetime
+    all_day: bool = False
+    location: str | None = Field(default=None, max_length=300)
+    audience_type: str = Field(
+        default="whole_school",
+        pattern="^(whole_school|grade|section|role)$")
+    audience_ref: str | None = None
+    status: str = Field(default="published", pattern="^(draft|published)$")
+
+
+class CalendarEventPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=50)
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    all_day: bool | None = None
+    location: str | None = Field(default=None, max_length=300)
+    audience_type: str | None = Field(
+        default=None, pattern="^(whole_school|grade|section|role)$")
+    audience_ref: str | None = None
+    status: str | None = Field(default=None, pattern="^(draft|published)$")

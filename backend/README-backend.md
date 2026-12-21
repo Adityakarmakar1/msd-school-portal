@@ -124,3 +124,14 @@ migrations/            Alembic
   pagination before real data volume).
 - Timetable conflict checks use period slot + time overlap within a day;
   no holiday/exam calendar awareness (later milestones).
+
+## M3 step 1 (attendance / notifications / notices / calendar / dashboards)
+
+See `../docs/M3_API_CONTRACT.md` for the full contract. New modules:
+`app/modules/attendance.py`, `notifications.py`, `notices.py`,
+`calendar_events.py`, `dashboard.py`, shared scope/audience helpers in
+`app/modules/scope.py`; models appended in `app/models.py`; migration
+`migrations/versions/0002_m3_attendance_notices_calendar.py`.
+New env: `SCHOOL_TIMEZONE` (default `Asia/Kolkata`),
+`ATTENDANCE_LOCK_AFTER_HOURS` (default `0` = manual admin lock only).
+Tests: `tests/test_m3.py` (14 tests; 44 total with M2).
