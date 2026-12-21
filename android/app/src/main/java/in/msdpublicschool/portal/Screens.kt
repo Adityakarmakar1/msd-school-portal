@@ -16,14 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
@@ -1034,47 +1030,5 @@ fun RegisterScreen(
                 TextButton(onClick = { pendingDate = null }) { Text("Stay") }
             },
         )
-    }
-}
-
-// ---------------------------------------------- Honest M5 placeholder
-
-@Composable
-fun FeesScreen(state: PortalState, onBack: () -> Unit) {
-    val colors = MsdThemeTokens.colors
-    val who = state.selectedChild?.displayName ?: state.user?.displayName ?: ""
-    DetailHeader("Fees", who, onBack = onBack)
-    ContentSheet {
-        MsdCard {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Fees arrive in M5 — not enabled",
-                        style = MaterialTheme.typography.titleMedium, color = colors.textPrimary,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Fee bills, balances and online payment are not part of this build, " +
-                        "so no amounts are shown here. They switch on only after the school " +
-                        "approves the fee structure and a payment gateway. Until then, please " +
-                        "use the school office for fee queries.",
-                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
-                )
-                Spacer(Modifier.height(14.dp))
-                MsdPrimaryButton(text = "Pay online — not enabled", onClick = {}, enabled = false)
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Student fee view will stay read-only; payment is for parents/guardians.",
-                        style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
-                    )
-                }
-            }
-        }
     }
 }

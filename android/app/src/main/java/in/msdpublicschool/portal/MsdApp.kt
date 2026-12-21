@@ -97,7 +97,7 @@ import `in`.msdpublicschool.portal.designsystem.PillTone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-const val APP_VERSION = "0.4.0-m4"
+const val APP_VERSION = "0.5.0-m5"
 
 @Composable
 fun MsdApp() {
@@ -153,7 +153,7 @@ private fun SplashScreen(state: PortalState) {
                 color = colors.headerMuted, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
-            MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.height(16.dp))
             CircularProgressIndicator(color = colors.headerText, modifier = Modifier.size(28.dp))
         }
@@ -230,7 +230,7 @@ private fun SignInScreen(state: PortalState) {
             Spacer(Modifier.height(6.dp))
             Text("Access your school account", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
             Spacer(Modifier.height(12.dp))
-            MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.height(8.dp))
             Text(
                 "Sign-in is checked by the school server. Demo accounts use synthetic data only.",
@@ -424,7 +424,7 @@ private fun RoleSelectScreen(state: PortalState) {
             }
         })
         Spacer(Modifier.height(12.dp))
-        MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
+        MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
     }
 }
 
@@ -518,7 +518,7 @@ private fun RoleShell(state: PortalState) {
                     is Route.Register -> RegisterScreen(
                         state, currentRoute.sectionId, currentRoute.classLabel, currentRoute.date,
                     ) { route = null }
-                    Route.Fees -> FeesScreen(state) { route = null }
+                    Route.Fees -> FeesScreen(state, onBack = { route = null }) { showChildSwitcher = true }
                     Route.Academics -> AcademicsHubScreen(
                         state, onBack = { route = null },
                         onHomework = { route = Route.Homework },
@@ -639,7 +639,7 @@ private fun HomeTab(
     )
     ContentSheet {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.width(8.dp))
             Text(
                 dashboard?.date?.let { formatDate(it) } ?: "",
@@ -762,9 +762,21 @@ private fun StudentHome(state: PortalState, dashboard: Dashboard, onRoute: (Rout
             modifier = Modifier.weight(1f), caption = "Report card and subjects",
             onClick = { onRoute(Route.Academics) },
         )
+        val dues = dashboard.fees ?: student.fees
         MsdMetricCard(
-            Icons.Outlined.AccountBalanceWallet, "Fees", "Not enabled",
-            modifier = Modifier.weight(1f), caption = "Fees arrive in M5 · read-only",
+            Icons.Outlined.AccountBalanceWallet, "Fees due",
+            dues?.let { formatPaiseINR(it.outstandingPaise) } ?: "Unavailable",
+            modifier = Modifier.weight(1f),
+            caption = dues?.let {
+                when {
+                    it.overdueCount > 0 -> "${it.overdueCount} overdue · read-only"
+                    it.outstandingPaise > 0 && it.nextDueDate != null ->
+                        "Next due ${formatDate(it.nextDueDate)} · read-only"
+                    it.outstandingPaise > 0 -> "${it.openInvoices} open invoice(s) · read-only"
+                    else -> "No dues outstanding · read-only"
+                }
+            } ?: "Tap to view fees · read-only",
+            valueColor = if ((dues?.overdueCount ?: 0) > 0) colors.error else colors.textPrimary,
             onClick = { onRoute(Route.Fees) },
         )
     }
@@ -851,9 +863,21 @@ private fun GuardianHome(
             modifier = Modifier.weight(1f), caption = "Report card and subjects",
             onClick = { onRoute(Route.Academics) },
         )
+        val dues = child.fees
         MsdMetricCard(
-            Icons.Outlined.AccountBalanceWallet, "Fees", "Not enabled",
-            modifier = Modifier.weight(1f), caption = "Fees arrive in M5",
+            Icons.Outlined.AccountBalanceWallet, "Fees due",
+            dues?.let { formatPaiseINR(it.outstandingPaise) } ?: "Unavailable",
+            modifier = Modifier.weight(1f),
+            caption = dues?.let {
+                when {
+                    it.overdueCount > 0 -> "${it.overdueCount} overdue for ${child.displayName.substringBefore(" ")}"
+                    it.outstandingPaise > 0 && it.nextDueDate != null ->
+                        "Next due ${formatDate(it.nextDueDate)}"
+                    it.outstandingPaise > 0 -> "${it.openInvoices} open invoice(s)"
+                    else -> "No dues outstanding"
+                }
+            } ?: "Tap to view fees and receipts",
+            valueColor = if ((dues?.overdueCount ?: 0) > 0) colors.error else colors.textPrimary,
             onClick = { onRoute(Route.Fees) },
         )
     }
@@ -1049,12 +1073,37 @@ private fun StaffHome(state: PortalState, dashboard: Dashboard, onRoute: (Route)
             }
         }
     }
-    if (dashboard.role == "accounts") {
+    if (dashboard.role in listOf("accounts", "school_admin", "principal")) {
         Spacer(Modifier.height(12.dp))
-        MsdCard {
+        val finance = dashboard.finance
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MsdMetricCard(
+                Icons.Outlined.AccountBalanceWallet, "Fees outstanding",
+                finance?.let { formatPaiseINR(it.outstandingTotalPaise) } ?: "Unavailable",
+                modifier = Modifier.weight(1f),
+                caption = finance?.let {
+                    if (it.overdueCount > 0) "${it.overdueCount} overdue · ${it.openInvoices} open"
+                    else "${it.openInvoices} open invoice(s)"
+                } ?: "Tap for the fees summary",
+                valueColor = if ((finance?.overdueCount ?: 0) > 0) colors.error
+                else colors.textPrimary,
+                onClick = { onRoute(Route.Fees) },
+            )
+            MsdMetricCard(
+                Icons.Outlined.CheckCircle, "Collections today",
+                finance?.let { formatPaiseINR(it.collectionsTodayPaise) } ?: "Unavailable",
+                modifier = Modifier.weight(1f),
+                caption = finance?.let { "${it.collectionsTodayCount} payment(s) today" }
+                    ?: "Tap for the fees summary",
+                valueColor = colors.successText,
+                onClick = { onRoute(Route.Fees) },
+            )
+        }
+        if (dashboard.role == "principal") {
+            Spacer(Modifier.height(8.dp))
             Text(
-                "Fees and payments arrive in M5 — not enabled in this build.",
-                style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                "Fees summary is read-only for the Principal role.",
+                style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
             )
         }
     }
@@ -1158,7 +1207,7 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
         onNotifications = onNotifications,
     )
     ContentSheet {
-        MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
+        MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
         Spacer(Modifier.height(14.dp))
         MsdCard {
             Column {
@@ -1222,10 +1271,12 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
                 MsdSectionTitle("About this build")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "MSD Public School Portal, milestone M4: real sign-in, role dashboards, " +
-                        "attendance, notices, homework, marks entry and published results/report " +
-                        "cards connected to the school server. Demo data is synthetic. Fees arrive " +
-                        "in M5; push notifications and file attachments are not enabled yet.",
+                    "MSD Public School Portal, milestone M5: real sign-in, role dashboards, " +
+                        "attendance, notices, homework, marks entry, published results/report " +
+                        "cards, and fees with invoices and receipts connected to the school " +
+                        "server. Demo data is synthetic. Online payment is not enabled — the " +
+                        "school has not chosen a provider yet; push notifications and file " +
+                        "attachments are also not enabled.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
                 )
                 Spacer(Modifier.height(10.dp))

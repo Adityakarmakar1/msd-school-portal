@@ -226,6 +226,9 @@ fun Map<String, Any?>.str(key: String): String? = this[key] as? String
 fun Map<String, Any?>.strOr(key: String, default: String = ""): String = str(key) ?: default
 fun Map<String, Any?>.int(key: String): Int? = (this[key] as? Number)?.toInt()
 fun Map<String, Any?>.intOr(key: String, default: Int = 0): Int = int(key) ?: default
+/** Money arrives as integer paise (M5); Long so large totals never truncate. */
+fun Map<String, Any?>.long(key: String): Long? = (this[key] as? Number)?.toLong()
+fun Map<String, Any?>.longOr(key: String, default: Long = 0L): Long = long(key) ?: default
 fun Map<String, Any?>.double(key: String): Double? = (this[key] as? Number)?.toDouble()
 fun Map<String, Any?>.bool(key: String): Boolean = this[key] as? Boolean ?: false
 fun Map<String, Any?>.obj(key: String): Map<String, Any?>? = this[key].asObj()

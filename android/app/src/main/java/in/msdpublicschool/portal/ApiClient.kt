@@ -40,7 +40,7 @@ class SessionExpiredException : Exception("Your session has expired. Please sign
  * NOTE (production hardening): tokens currently live in plain
  * SharedPreferences. Before any production release with real student data,
  * move them to EncryptedSharedPreferences / Android Keystore-backed storage.
- * The offline cache holds only the last dashboard/notices/academics payloads for the
+ * The offline cache holds only the last dashboard/notices/academics/fees payloads for the
  * signed-in user+role and is cleared on logout and role switch.
  */
 class SessionStore(context: Context) {
@@ -74,20 +74,28 @@ class SessionStore(context: Context) {
 
     /** Clears tokens, cached user and offline cache. Keeps the base URL setting. */
     fun clearSession() {
-        prefs.edit()
+        val editor = prefs.edit()
             .remove(KEY_ACCESS).remove(KEY_REFRESH).remove(KEY_USER)
-            .remove(KEY_CACHE_DASHBOARD).remove(KEY_CACHE_DASHBOARD_AT).remove(KEY_CACHE_OWNER)
-            .remove(KEY_CACHE_NOTICES).remove(KEY_CACHE_NOTICES_AT)
-            .remove(KEY_CACHE_ACADEMICS).remove(KEY_CACHE_ACADEMICS_AT)
-            .apply()
+        removeCacheKeys(editor).apply()
     }
 
     fun clearCache() {
-        prefs.edit()
-            .remove(KEY_CACHE_DASHBOARD).remove(KEY_CACHE_DASHBOARD_AT).remove(KEY_CACHE_OWNER)
-            .remove(KEY_CACHE_NOTICES).remove(KEY_CACHE_NOTICES_AT)
-            .remove(KEY_CACHE_ACADEMICS).remove(KEY_CACHE_ACADEMICS_AT)
-            .apply()
+        removeCacheKeys(prefs.edit()).apply()
+    }
+
+    /**
+     * Removes every cache entry, including keyed payloads
+     * (cache_academics_<key> / cache_academics_at_<key>, which carry the M4
+     * academics and M5 fees payloads), so logout / role switch never leaves
+     * one user+role's saved data behind for the next.
+     */
+    private fun removeCacheKeys(
+        editor: SharedPreferences.Editor,
+    ): SharedPreferences.Editor {
+        for (key in prefs.all.keys) {
+            if (key == KEY_CACHE_OWNER || key.startsWith("cache_")) editor.remove(key)
+        }
+        return editor
     }
 
     // Offline cache: raw JSON + fetch timestamp + owner (userId|role) so one
@@ -120,7 +128,7 @@ class SessionStore(context: Context) {
         return raw to prefs.getLong(KEY_CACHE_NOTICES_AT, 0L)
     }
 
-    /** Generic keyed offline cache (M4 academics payloads), owner-scoped. */
+    /** Generic keyed offline cache (M4 academics / M5 fees payloads), owner-scoped. */
     fun cachePayload(owner: String, key: String, rawJson: String) {
         prefs.edit().putString(KEY_CACHE_OWNER, owner)
             .putString(KEY_CACHE_ACADEMICS + "_" + key, rawJson)
