@@ -161,13 +161,16 @@ export function StatusPill({ status }: { status?: string | null }) {
   if (!status) return <span className="text-secondary">—</span>;
   const s = status.toLowerCase();
   const cls =
-    s === 'active' || s === 'ok' || s === 'published'
+    s === 'active' || s === 'ok' || s === 'published' || s === 'present' || s === 'submitted'
       ? 'bg-success/10 text-success border-success/30'
-      : s === 'pending_activation' || s === 'pending' || s === 'draft' || s === 'duplicate'
+      : s === 'pending_activation' || s === 'pending' || s === 'draft' || s === 'duplicate' ||
+          s === 'late' || s === 'scheduled' || s === 'not_started'
         ? 'bg-accentSurface text-accentText border-gold/40'
-        : s === 'disabled' || s === 'inactive' || s === 'error'
+        : s === 'disabled' || s === 'inactive' || s === 'error' || s === 'absent' || s === 'expired'
           ? 'bg-danger/10 text-danger border-danger/30'
-          : 'bg-slate-100 text-secondary border-outline';
+          : s === 'locked'
+            ? 'bg-navy/10 text-navy border-navy/30'
+            : 'bg-slate-100 text-secondary border-outline';
   return (
     <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${cls}`}>
       {status.replace(/_/g, ' ')}
@@ -264,5 +267,47 @@ export function LogoTile({ size = 40 }: { size?: number }) {
     >
       <img src="/assets/school-logo.webp" alt="MSD school logo" className="max-h-full max-w-full object-contain" />
     </span>
+  );
+}
+
+/* ---------- Generic modal (forms / reason prompts) ---------- */
+
+export function Modal({
+  title,
+  children,
+  onCancel,
+}: {
+  title: string;
+  children: ReactNode;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-headerDeep/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-semibold text-ink">{title}</h2>
+          <Button variant="ghost" onClick={onCancel} aria-label="Close dialog">
+            ✕
+          </Button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function SuccessBanner({ message }: { message: string }) {
+  return (
+    <p
+      className="mb-4 rounded-md border border-success/30 bg-success/5 px-4 py-2.5 text-sm text-success"
+      role="status"
+    >
+      {message}
+    </p>
   );
 }

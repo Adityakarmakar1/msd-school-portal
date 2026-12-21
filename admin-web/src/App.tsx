@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { roleLabel, useAuth } from './lib/auth';
-import type { Role } from './lib/types';
+import type { AdminPage, Role } from './lib/types';
 import { Button, LogoTile, Select } from './components/ui';
 import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
@@ -11,37 +11,46 @@ import { ImportPage } from './pages/Import';
 import { AcademicsPage } from './pages/Academics';
 import { TimetablePage } from './pages/Timetable';
 import { AuditPage } from './pages/Audit';
+import { AttendancePage } from './pages/Attendance';
+import { NoticesPage } from './pages/Notices';
+import { CalendarPage } from './pages/Calendar';
 
-type PageKey =
-  | 'dashboard'
-  | 'students'
-  | 'guardians'
-  | 'staff'
-  | 'import'
-  | 'academics'
-  | 'timetable'
-  | 'audit';
+type PageKey = AdminPage;
 
-const NAV: { key: PageKey; label: string }[] = [
-  { key: 'dashboard', label: 'Dashboard' },
-  { key: 'students', label: 'Students' },
-  { key: 'guardians', label: 'Guardians' },
-  { key: 'staff', label: 'Staff' },
-  { key: 'import', label: 'CSV Import' },
-  { key: 'academics', label: 'Academic Setup' },
-  { key: 'timetable', label: 'Timetable' },
-  { key: 'audit', label: 'Audit Log' },
+const ALL_ADMIN: Role[] = ['school_admin', 'principal', 'accounts'];
+// Attendance is 403 for accounts (M3 contract), so its nav item is hidden
+// for that role; notices/calendar show the accounts role its scoped inbox.
+const NAV: { key: PageKey; label: string; roles: Role[] }[] = [
+  { key: 'dashboard', label: 'Dashboard', roles: ALL_ADMIN },
+  { key: 'students', label: 'Students', roles: ALL_ADMIN },
+  { key: 'guardians', label: 'Guardians', roles: ALL_ADMIN },
+  { key: 'staff', label: 'Staff', roles: ALL_ADMIN },
+  { key: 'import', label: 'CSV Import', roles: ALL_ADMIN },
+  { key: 'academics', label: 'Academic Setup', roles: ALL_ADMIN },
+  { key: 'timetable', label: 'Timetable', roles: ALL_ADMIN },
+  { key: 'attendance', label: 'Attendance', roles: ['school_admin', 'principal'] },
+  { key: 'notices', label: 'Notices', roles: ALL_ADMIN },
+  { key: 'calendar', label: 'Calendar', roles: ALL_ADMIN },
+  { key: 'audit', label: 'Audit Log', roles: ALL_ADMIN },
 ];
 
 const LATER: { label: string; milestone: string }[] = [
-  { label: 'Attendance', milestone: 'M3' },
-  { label: 'Notices', milestone: 'M3' },
   { label: 'Fees', milestone: 'M5' },
 ];
 
 export default function App() {
   const { user, isAdminRole } = useAuth();
   const [page, setPage] = useState<PageKey>('dashboard');
+  const visibleNav = NAV.filter((item) => user && item.roles.includes(user.active_role));
+
+  // A role switch can make the open page unavailable (e.g. Attendance as
+  // Accounts) — fall back to the dashboard instead of a 403 page.
+  useEffect(() => {
+    if (user && isAdminRole && !visibleNav.some((item) => item.key === page)) {
+      setPage('dashboard');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.active_role, page]);
 
   if (!user) return <LoginPage />;
   if (!isAdminRole) return <NonAdminNotice />;
@@ -59,7 +68,7 @@ export default function App() {
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Admin">
           <ul className="space-y-0.5">
-            {NAV.map((item) => (
+            {visibleNav.map((item) => (
               <li key={item.key}>
                 <button
                   onClick={() => setPage(item.key)}
@@ -96,7 +105,7 @@ export default function App() {
           </ul>
         </nav>
         <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-relaxed text-white/50">
-          M2 build · synthetic demo data only. No real student records.
+          M3 build · synthetic demo data only. No real student records.
         </p>
       </aside>
 
@@ -104,13 +113,16 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
         <main className="mx-auto w-full max-w-7xl flex-1 p-6">
-          {page === 'dashboard' ? <DashboardPage /> : null}
+          {page === 'dashboard' ? <DashboardPage onNavigate={setPage} /> : null}
           {page === 'students' ? <StudentsPage /> : null}
           {page === 'guardians' ? <GuardiansPage /> : null}
           {page === 'staff' ? <StaffPage /> : null}
           {page === 'import' ? <ImportPage /> : null}
           {page === 'academics' ? <AcademicsPage /> : null}
           {page === 'timetable' ? <TimetablePage /> : null}
+          {page === 'attendance' ? <AttendancePage /> : null}
+          {page === 'notices' ? <NoticesPage /> : null}
+          {page === 'calendar' ? <CalendarPage /> : null}
           {page === 'audit' ? <AuditPage /> : null}
         </main>
       </div>

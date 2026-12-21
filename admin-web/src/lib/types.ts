@@ -163,3 +163,186 @@ export interface Activation {
   activation_token: string;
   activation_expires_at?: string | null;
 }
+
+/* ---------- M3: attendance, notices, calendar, role dashboard ---------- */
+
+export type AudienceType = 'whole_school' | 'grade' | 'section' | 'role';
+
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
+export type SessionStatus = 'draft' | 'submitted' | 'locked';
+export type SectionDayStatus = SessionStatus | 'not_started';
+
+export interface AttendanceCounts {
+  present: number;
+  absent: number;
+  late: number;
+  leave: number;
+  marked: number;
+  unmarked: number;
+  total: number;
+}
+
+export interface SectionDay {
+  section_id: string;
+  section: string | null;
+  grade: string | null;
+  date: string;
+  session_id: string | null;
+  status: SectionDayStatus;
+  counts: AttendanceCounts;
+}
+
+export interface AttendanceOverview {
+  date: string;
+  sections: SectionDay[];
+  totals: {
+    sections: number;
+    submitted: number;
+    locked: number;
+    draft: number;
+    not_started: number;
+    submitted_or_locked: number;
+    pending: number;
+  };
+}
+
+export interface RosterEntry {
+  student_id: string;
+  display_name: string;
+  admission_no: string | null;
+  status: AttendanceStatus | null;
+  note: string | null;
+}
+
+export interface AttendanceSession {
+  id: string;
+  section_id: string;
+  section: string | null;
+  grade: string | null;
+  date: string;
+  status: SessionStatus;
+  counts: AttendanceCounts;
+  roster: RosterEntry[];
+  created_by_user_id: string | null;
+  submitted_by_user_id: string | null;
+  submitted_at: string | null;
+  locked_by_user_id: string | null;
+  locked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Notice {
+  id: string;
+  title: string;
+  body: string | null;
+  category: string;
+  audience_type: AudienceType;
+  audience_ref: string | null;
+  audience_label: string | null;
+  status: 'draft' | 'published';
+  pinned: boolean;
+  requires_ack: boolean;
+  author_user_id: string;
+  author: string | null;
+  publish_at: string | null;
+  published_at: string | null;
+  expires_at: string | null;
+  is_expired: boolean;
+  is_scheduled: boolean;
+  is_read: boolean;
+  read_at: string | null;
+  acknowledged_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NoticePayload {
+  title: string;
+  body?: string;
+  category?: string;
+  audience_type: AudienceType;
+  audience_ref: string | null;
+  pinned: boolean;
+  requires_ack: boolean;
+  publish_at?: string | null;
+  expires_at?: string | null;
+  publish?: boolean;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  starts_at: string;
+  ends_at: string;
+  all_day: boolean;
+  location: string | null;
+  audience_type: AudienceType;
+  audience_ref: string | null;
+  audience_label: string | null;
+  status: 'draft' | 'published';
+  author_user_id: string;
+  author: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CalendarEventPayload {
+  title: string;
+  description?: string | null;
+  category?: string;
+  starts_at: string;
+  ends_at: string;
+  all_day: boolean;
+  location?: string | null;
+  audience_type: AudienceType;
+  audience_ref: string | null;
+  status: 'draft' | 'published';
+}
+
+/** GET /dashboard — shape varies by active role (M3 contract). */
+export interface RoleDashboard {
+  role: Role;
+  date: string;
+  unread_notifications: number;
+  unread_notices: number;
+  latest_notices: Notice[];
+  upcoming_events: CalendarEvent[];
+  read_only?: boolean;
+  // admin / principal (+ accounts gets students/sections only)
+  students?: number;
+  guardians?: number;
+  staff?: number;
+  sections?: number;
+  subjects?: number;
+  pending_invites?: number;
+  timetable?: { status: string; version: number | string };
+  attendance_today?: {
+    date: string;
+    sections: number;
+    submitted: number;
+    locked: number;
+    draft: number;
+    not_started: number;
+    submitted_or_locked: number;
+    pending: number;
+  };
+  attendance_sections?: SectionDay[];
+  notices?: { published: number; drafts: number };
+  upcoming_events_count?: number;
+}
+
+export type AdminPage =
+  | 'dashboard'
+  | 'students'
+  | 'guardians'
+  | 'staff'
+  | 'import'
+  | 'academics'
+  | 'timetable'
+  | 'attendance'
+  | 'notices'
+  | 'calendar'
+  | 'audit';

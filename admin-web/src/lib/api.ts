@@ -125,3 +125,103 @@ export function qs(params: Record<string, string | undefined>): string {
   const s = sp.toString();
   return s ? `?${s}` : '';
 }
+
+/* ---------- M3 API (attendance / notices / calendar / dashboard) ---------- */
+
+import type {
+  AttendanceOverview,
+  AttendanceSession,
+  AttendanceStatus,
+  CalendarEvent,
+  CalendarEventPayload,
+  Notice,
+  NoticePayload,
+  RoleDashboard,
+} from './types';
+
+export const m3Api = {
+  dashboard: () => api.get<RoleDashboard>('/dashboard'),
+
+  attendanceOverview: (date: string) =>
+    api.get<AttendanceOverview>(`/admin/attendance/overview${qs({ date })}`),
+  attendanceSession: (id: string) =>
+    api.get<AttendanceSession>(`/attendance/sessions/${id}`),
+  lockSession: (id: string) =>
+    api.post<AttendanceSession>(`/attendance/sessions/${id}/lock`),
+  unlockSession: (id: string, reason: string) =>
+    api.post<AttendanceSession>(`/attendance/sessions/${id}/unlock`, { reason }),
+  correctSession: (
+    id: string,
+    reason: string,
+    marks: { student_id: string; status: AttendanceStatus; note?: string }[],
+  ) =>
+    api.post<AttendanceSession>(`/attendance/sessions/${id}/corrections`, {
+      reason,
+      marks,
+    }),
+
+  /** Admin/principal: all notices incl. drafts/scheduled/expired. */
+  adminNotices: (status?: string) =>
+    api.get<{ notices: Notice[] }>(`/admin/notices${qs({ status })}`),
+  /** Caller's audience-visible inbox (used for the accounts role). */
+  noticeInbox: () =>
+    api.get<{ notices: Notice[]; unread_count: number }>('/notices'),
+  createNotice: (payload: NoticePayload) => api.post<Notice>('/notices', payload),
+  updateNotice: (id: string, payload: Partial<NoticePayload>) =>
+    api.patch<Notice>(`/notices/${id}`, payload),
+  deleteNotice: (id: string) => api.delete<void>(`/notices/${id}`),
+  publishNotice: (id: string) => api.post<Notice>(`/notices/${id}/publish`),
+
+  /** Admin/principal: all events incl. drafts. */
+  adminCalendarEvents: (from: string, to: string) =>
+    api.get<{ events: CalendarEvent[]; from: string; to: string }>(
+      `/admin/calendar/events${qs({ from, to })}`,
+    ),
+  /** Audience-scoped published events (used for the accounts role). */
+  calendarEvents: (from: string, to: string) =>
+    api.get<{ events: CalendarEvent[]; from: string; to: string }>(
+      `/calendar/events${qs({ from, to })}`,
+    ),
+  createCalendarEvent: (payload: CalendarEventPayload) =>
+    api.post<CalendarEvent>('/calendar/events', payload),
+  updateCalendarEvent: (id: string, payload: Partial<CalendarEventPayload>) =>
+    api.patch<CalendarEvent>(`/calendar/events/${id}`, payload),
+  deleteCalendarEvent: (id: string) => api.delete<void>(`/calendar/events/${id}`),
+};
+
+/** Today in the school timezone (Asia/Kolkata), as YYYY-MM-DD. */
+export function todayKolkata(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/** Format an ISO datetime for display in the school timezone. */
+export function fmtDateTimeKolkata(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+export function fmtDateKolkata(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
