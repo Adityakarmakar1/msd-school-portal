@@ -15,11 +15,14 @@ from sqlalchemy.orm import Session
 from app.core.db import SessionLocal, init_db
 from app.core.security import hash_password, utcnow
 from app.modules.scope import school_today
-from app.models import (AcademicYear, AttendanceRecord, AttendanceSession,
-                        CalendarEvent, Enrollment, Grade, Guardian,
-                        GuardianStudentLink, Notice, Period, RoleGrant,
-                        School, Section, StaffAssignment, Student, Subject,
-                        Term, TimetableVersion, User)
+from app.models import (AcademicYear, Assessment, AssessmentType,
+                        AttendanceRecord, AttendanceSession, CalendarEvent,
+                        Enrollment, Grade, GradeBand, Guardian,
+                        GuardianStudentLink, Homework,
+                        HomeworkStudentStatus, MarkEntry, Notice, Period,
+                        PublishedMark, ResultPublication, RoleGrant, School,
+                        Section, StaffAssignment, Student, Subject, Term,
+                        TimetableVersion, User)
 
 DEMO_PASSWORD = "Demo@12345"
 # One hash reused for every synthetic demo account (seed speed); each real
@@ -156,6 +159,178 @@ def _seed_m3(db: Session, school: School, admin_user: User, teacher: User,
             "notices": len(notices), "calendar_events": len(events)}
 
 
+def _seed_m4(db: Session, school: School, admin_user: User, teacher: User,
+             teacher2: User, year: AcademicYear, subjects: dict,
+             sec_vb: Section, sec_viiia: Section,
+             students_by_section: dict[str, list[Student]]) -> dict:
+    """M4 synthetic data: homework, assessment types, DEMO grade bands,
+    published + draft + submitted assessments with marks snapshots.
+
+    Idempotent (get-or-create on natural keys, defaults only on create)
+    and never overwrites existing rows. Grade bands / assessment types
+    are demo-labelled (is_demo=True): the school grading scheme is
+    unconfirmed (PRD section 16). No notifications are backfilled.
+    Assessments sit in a seeded "Term 2" so the report-card attendance
+    window covers the seeded M3 attendance history.
+    """
+    now = utcnow()
+    today = school_today()
+    term2 = _get_or_create(
+        db, Term, academic_year_id=year.id, name="Term 2",
+        defaults={"school_id": school.id, "starts_on": date(2026, 10, 1),
+                  "ends_on": date(2027, 3, 31)})
+
+    types = {}
+    for name, code in [("Unit Test (demo)", "UNIT_TEST"),
+                       ("Term Examination (demo)", "TERM_EXAM"),
+                       ("Class Test (demo)", "CLASS_TEST")]:
+        types[code] = _get_or_create(
+            db, AssessmentType, school_id=school.id, code=code,
+            defaults={"name": name, "is_demo": True,
+                      "description": "Demo assessment type - school to "
+                                     "confirm its assessment structure."})
+
+    bands = [("A+", 90.0, 100.0), ("A", 80.0, 89.99), ("B", 70.0, 79.99),
+             ("C", 60.0, 69.99), ("D", 50.0, 59.99), ("E", 33.0, 49.99),
+             ("F", 0.0, 32.99)]
+    for order, (label, low, high) in enumerate(bands):
+        _get_or_create(
+            db, GradeBand, school_id=school.id, grade_label=label,
+            defaults={"min_percentage": low, "max_percentage": high,
+                      "sort_order": order, "is_demo": True})
+
+    viiia = students_by_section.get(sec_viiia.id, [])
+    vb = students_by_section.get(sec_vb.id, [])
+
+    # (title, section, author, due offset days, type, status,
+    #  done student indexes, text for index 0 or None)
+    homework_specs = [
+        ("Algebra worksheet (demo)", sec_viiia, teacher, 2, "offline",
+         "published", [1], None),
+        ("Geometry problems (demo)", sec_viiia, teacher, -2, "offline",
+         "published", [1, 2, 3], None),
+        ("Maths reflection (demo)", sec_viiia, teacher, 5, "text",
+         "published", [0],
+         "Synthetic demo reflection: I practised algebra word problems."),
+        ("Draft: Trigonometry intro (demo)", sec_viiia, teacher, 7,
+         "offline", "draft", [], None),
+        ("Fractions practice (demo)", sec_vb, teacher2, 3, "offline",
+         "published", [1], None),
+        ("Multiplication tables (demo)", sec_vb, teacher2, -1, "offline",
+         "published", [0, 2, 3], None),
+    ]
+    for (title, section, author, offset, submission_type, status,
+         done_indexes, text) in homework_specs:
+        homework = _get_or_create(
+            db, Homework, school_id=school.id, title=title,
+            defaults={"section_id": section.id,
+                      "subject_id": subjects["Mathematics"].id,
+                      "teacher_user_id": author.id,
+                      "description": "Synthetic demo homework. No real "
+                                     "school assignment.",
+                      "due_date": today + timedelta(days=offset),
+                      "submission_type": submission_type,
+                      "status": status,
+                      "published_at": now - timedelta(days=1)
+                      if status == "published" else None})
+        roster = students_by_section.get(section.id, [])
+        for index in done_indexes:
+            if index >= len(roster):
+                continue
+            done_at = now - timedelta(hours=5)
+            _get_or_create(
+                db, HomeworkStudentStatus, homework_id=homework.id,
+                student_id=roster[index].id,
+                defaults={"school_id": school.id, "status": "done",
+                          "done_at": done_at,
+                          "submission_text": text if index == 0 else None,
+                          "submission_version": 1 if text and index == 0
+                          else 0,
+                          "submitted_at": done_at
+                          if text and index == 0 else None})
+
+    # (title, section, subject, type code, max, status, author,
+    #  marks per roster index: number | "absent" | None = not entered)
+    assessment_specs = [
+        ("Unit Test 1 - Mathematics (demo)", sec_viiia, "Mathematics",
+         "UNIT_TEST", 25.0, "published", teacher, [21, 18, 15, 23]),
+        ("Unit Test 1 - Science (demo)", sec_viiia, "Science",
+         "UNIT_TEST", 50.0, "published", admin_user,
+         [42, 38, "absent", 44]),
+        ("Unit Test 1 - English (demo)", sec_viiia, "English",
+         "UNIT_TEST", 50.0, "published", admin_user, [40, 45, 35, 47]),
+        ("Unit Test 1 - Mathematics V-B (demo)", sec_vb, "Mathematics",
+         "UNIT_TEST", 25.0, "published", teacher2, [20, 22, 17, 19]),
+        ("Unit Test 1 - English V-B (demo)", sec_vb, "English",
+         "UNIT_TEST", 50.0, "published", admin_user, [38, 44, 36, 41]),
+        ("Class Test - Mathematics (demo draft)", sec_viiia,
+         "Mathematics", "CLASS_TEST", 10.0, "draft", teacher,
+         [8, 7, None, None]),
+        ("Unit Test 1 - Computer (demo submitted)", sec_viiia, "Computer",
+         "UNIT_TEST", 25.0, "submitted", admin_user, [22, 20, 19, 24]),
+    ]
+    for (title, section, subject_name, type_code, max_marks, status,
+         author, marks) in assessment_specs:
+        published = status == "published"
+        assessment = _get_or_create(
+            db, Assessment, school_id=school.id, title=title,
+            section_id=section.id,
+            defaults={"subject_id": subjects[subject_name].id,
+                      "term_id": term2.id,
+                      "assessment_type_id": types[type_code].id,
+                      "max_marks": max_marks,
+                      "assessment_date": today - timedelta(days=7),
+                      "status": status,
+                      "created_by_user_id": author.id,
+                      "submitted_by_user_id": author.id
+                      if status in ("submitted", "published") else None,
+                      "submitted_at": now - timedelta(days=2)
+                      if status in ("submitted", "published") else None,
+                      "approved_by_user_id": admin_user.id
+                      if published else None,
+                      "approved_at": now - timedelta(days=1)
+                      if published else None,
+                      "published_by_user_id": admin_user.id
+                      if published else None,
+                      "published_at": now - timedelta(days=1)
+                      if published else None,
+                      "publication_version": 1 if published else 0})
+        roster = students_by_section.get(section.id, [])
+        entries = []
+        for index, value in enumerate(marks):
+            if value is None or index >= len(roster):
+                continue
+            state = "absent" if value == "absent" else "present"
+            entry = _get_or_create(
+                db, MarkEntry, assessment_id=assessment.id,
+                student_id=roster[index].id,
+                defaults={"school_id": school.id, "state": state,
+                          "marks_obtained": None if state == "absent"
+                          else float(value),
+                          "entered_by_user_id": author.id})
+            entries.append(entry)
+        if published:
+            publication = _get_or_create(
+                db, ResultPublication, assessment_id=assessment.id,
+                version=1,
+                defaults={"school_id": school.id,
+                          "published_by_user_id": admin_user.id,
+                          "published_at": now - timedelta(days=1),
+                          "is_correction": False})
+            for entry in entries:
+                _get_or_create(
+                    db, PublishedMark, publication_id=publication.id,
+                    student_id=entry.student_id,
+                    defaults={"school_id": school.id,
+                              "assessment_id": assessment.id,
+                              "state": entry.state,
+                              "marks_obtained": entry.marks_obtained,
+                              "max_marks": max_marks})
+    return {"homework": len(homework_specs),
+            "assessments": len(assessment_specs),
+            "assessment_types": len(types), "grade_bands": len(bands)}
+
+
 def seed_demo(db: Session) -> dict:
     school = _get_or_create(db, School, code="MSD-DEMO",
                             defaults={"name": "MSD Public School (Demo)"})
@@ -274,8 +449,10 @@ def seed_demo(db: Session) -> dict:
     m3 = _seed_m3(db, school, admin_user, teacher, teacher2,
                   grade_v, grade_viii, sec_vb, sec_viiia, sec_viiib,
                   students_by_section)
+    m4 = _seed_m4(db, school, admin_user, teacher, teacher2, year,
+                  subjects, sec_vb, sec_viiia, students_by_section)
     db.commit()
-    return {"school": school.name, "students": len(students), **m3}
+    return {"school": school.name, "students": len(students), **m3, **m4}
 
 
 def main() -> None:

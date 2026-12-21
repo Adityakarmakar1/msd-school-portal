@@ -253,3 +253,100 @@ class CalendarEventPatchIn(BaseModel):
         default=None, pattern="^(whole_school|grade|section|role)$")
     audience_ref: str | None = None
     status: str | None = Field(default=None, pattern="^(draft|published)$")
+
+
+# --------------------------------------------------------------------- M4
+
+
+class HomeworkIn(BaseModel):
+    section_id: str
+    subject_id: str
+    title: str = Field(min_length=1, max_length=300)
+    description: str = ""
+    due_date: date
+    submission_type: str = Field(default="offline",
+                                 pattern="^(offline|text)$")
+    # Create directly as published (same scope rules as publish endpoint).
+    publish: bool = False
+
+
+class HomeworkPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = None
+    due_date: date | None = None
+    submission_type: str | None = Field(default=None,
+                                        pattern="^(offline|text)$")
+
+
+class HomeworkSubmitIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+
+
+class AssessmentTypeIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    code: str = Field(min_length=1, max_length=30)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class AssessmentTypePatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    status: str | None = Field(default=None, pattern="^(active|inactive)$")
+
+
+class GradeBandIn(BaseModel):
+    grade_label: str = Field(min_length=1, max_length=20)
+    min_percentage: float = Field(ge=0, le=100)
+    max_percentage: float = Field(ge=0, le=100)
+    sort_order: int = 0
+    # Admin-created bands are real configuration, not demo, by default.
+    is_demo: bool = False
+
+
+class GradeBandPatchIn(BaseModel):
+    grade_label: str | None = Field(default=None, min_length=1, max_length=20)
+    min_percentage: float | None = Field(default=None, ge=0, le=100)
+    max_percentage: float | None = Field(default=None, ge=0, le=100)
+    sort_order: int | None = None
+    is_demo: bool | None = None
+    status: str | None = Field(default=None, pattern="^(active|inactive)$")
+
+
+class AssessmentIn(BaseModel):
+    section_id: str
+    subject_id: str
+    assessment_type_id: str
+    title: str = Field(min_length=1, max_length=300)
+    max_marks: float = Field(gt=0, le=10000)
+    term_id: str | None = None
+    assessment_date: date | None = None
+
+
+class AssessmentPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    max_marks: float | None = Field(default=None, gt=0, le=10000)
+    term_id: str | None = None
+    assessment_type_id: str | None = None
+    assessment_date: date | None = None
+
+
+class MarkIn(BaseModel):
+    student_id: str
+    # Required when present; must be null/omitted when absent or exempt
+    # (absent/exempt is distinct from a scored 0).
+    marks_obtained: float | None = None
+    absent: bool = False
+    exempt: bool = False
+
+
+class MarksIn(BaseModel):
+    marks: list[MarkIn] = Field(min_length=1)
+
+
+class AssessmentReturnIn(BaseModel):
+    remarks: str = Field(min_length=1, max_length=1000)
+
+
+class MarksCorrectionIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
+    marks: list[MarkIn] = Field(min_length=1)

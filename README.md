@@ -1,15 +1,17 @@
-# MSD Public School Portal — M3 (Android wired to API)
+# MSD Public School Portal — M4 step 1 (backend academics)
 
 The MSD Public School Portal, built from the supplied development package following the
 approved implementation plan (`MSD_Implementation_Plan.md`): PRD governs behaviour, UI spec
 + design tokens govern presentation, collages guide layout only. Milestones so far:
 foundations/design system/app shell (M0+M1), identity & admin core (M2), and attendance,
-notices, notifications, calendar and role dashboards (M3) — with the Android app now wired
-to the real API (M3 step 3, see the last section).
+notices, notifications, calendar and role dashboards (M3, Android wired to the real API
+in M3 step 3), and homework, assessments/marks and report cards in the backend
+(M4 step 1, last section; Android/admin wiring follows).
 
 > **All data is synthetic demo data** (seeded, fictional names/classes/notices, labelled
 > in-app). Sign-in, roles, attendance, notices and dashboards are real and checked by the
-> backend. There is no payment (M5), no homework/results (M4), no push notification, and
+> backend. Homework/results exist in the backend API (M4 step 1) but are not yet wired
+> into the Android/admin UIs. There is no payment (M5), no push notification, and
 > no real student data in this build.
 
 ## What's here
@@ -20,9 +22,9 @@ msd-school-portal/
 │   ├── app/                  API-wired app (M3): sign-in, dashboards, attendance, notices
 │   └── core/designsystem/    tokens → typed Kotlin, theme, reusable components
 ├── preview/    static web preview (phone frame) of the same demo — open index.html
-├── backend/    FastAPI API (M2+M3): auth, people, timetable, attendance, notices, calendar
+├── backend/    FastAPI API (M2+M3+M4): auth, people, timetable, attendance, notices, calendar, homework, marks
 ├── admin-web/  React/TS admin console (M2), wired to the backend
-├── docs/       M2_API_CONTRACT.md + M3_API_CONTRACT.md — API contracts
+├── docs/       M2/M3/M4 API contracts
 ├── docker-compose.yml / render.yaml   local stack / Render blueprint (untested deploy)
 └── README.md   this file
 ```
@@ -443,3 +445,79 @@ the device, default `http://10.0.2.2:8000`):
   homework/results (M4) or fees (M5) yet.
 - Demo seed data is synthetic; the school logo is still the low-resolution
   white-background asset in a white tile (hi-res/transparent version needed).
+
+---
+
+## M4 step 1 — Homework, assessments, marks and report cards (backend only)
+
+Backend milestone M4 step 1 is delivered in `backend/` (Android/admin wiring follows in
+later steps). Full endpoint shapes, authz matrix, workflow states and decisions:
+**`docs/M4_API_CONTRACT.md`** — admin and Android steps build against that contract.
+
+### What's real in M4 step 1
+
+- **Homework (TCH-05/STU-04/PAR-03):** teacher creates/publishes only for an assigned
+  section+subject (admin any, principal read-only, accounts no access);
+  `draft → published → archived`; per-student `pending|done` with server-computed
+  overdue/late; `offline` (mark done) and `text` submission (versioned, server
+  timestamp) types; teacher completion counts + per-student roster; guardian reads
+  linked children's status and cannot submit for them. Publishing notifies section
+  students + linked guardians in-app (`push_disabled`). **File attachments are a
+  labelled disabled placeholder** (`attachments_status:"disabled_no_storage"`) — no
+  object storage exists yet, nothing fakes an upload.
+- **Assessments & marks (TCH-07/ADM-05):** configurable assessment types (admin-managed,
+  seeded demo-labelled); teacher draft marks for assigned section+subject with
+  validation `0..max_marks`, absent/exempt distinct from 0; workflow
+  `draft → submitted → approved → published` as separate explicit steps (submit blocked
+  `422` until every enrolled student has an entry); publication writes an **immutable
+  snapshot**; corrections after publication are admin-only with mandatory reason, audit
+  before/after, and a **new snapshot version** (prior versions readable by staff).
+  Students/guardians see **only published** marks. Decision: principal stays read-only
+  (M2/M3 convention) so **school_admin approves/publishes/corrects**, despite PRD §2
+  naming principal/coordinator for publication approvals — documented in the contract
+  for school confirmation.
+- **Report card (STU-05/PAR-04):** per student per term JSON from published snapshots
+  only — subject marks/%/grade with assessment breakdown, totals, overall %, grade from
+  **configurable grade bands (seeded demo-labelled** `is_demo`, school scheme
+  unconfirmed), attendance % from M3 records over the term window, explicit `null`s
+  instead of fabricated zeros, absent/exempt excluded from denominators, and
+  `rank:null` labelled unavailable (no public ranking per PRD). Suitable for printable
+  HTML rendering; no PDF yet.
+- **Dashboards:** `GET /v1/dashboard` extended backward-compatibly — student/guardian
+  homework pending/overdue/done (per child) + latest published result %; teacher
+  homework completion summary + assessment counts; admin/principal homework/assessment
+  counts and approval/publication queues; accounts unchanged.
+- **Seed (synthetic, idempotent):** Term 2, 3 demo assessment types, 7 demo grade
+  bands, 6 homework items (pending/overdue/done/text/draft across VIII-A and V-B),
+  7 assessments (5 published with snapshots incl. one absent, 1 draft, 1 submitted
+  awaiting approval). Demo check: `student@demo.msd` report card 103/125 = 82.4%
+  grade A (demo bands). No notifications backfilled.
+- **Migration:** Alembic `0003` adds the eight M4 tables; API version `0.4.0-m4`.
+
+### M4 step 1 verification
+
+- Backend: `cd backend && .venv/bin/python -m pytest tests -q` →
+  **57 passed** (44 M2+M3 + 13 new in `tests/test_m4.py`: homework lifecycle/publish
+  notifications/done/overdue/archive, text submission + offline rejection, homework
+  authz incl. unassigned teacher/other child/peer/accounts/principal, seeded states +
+  dashboards, marks validation incl. absent≠0, workflow transitions incl. illegal
+  ones, unpublished invisible to student/guardian, return flow, correction versioning
+  + audit + snapshot immutability, report-card arithmetic incl. absent exclusion and
+  grade-band edges, types/bands admin, seed idempotency).
+- Seed run twice on a temp DB: identical counts, no duplicates. Alembic upgrade
+  verified on a fresh DB and on an M3-stamped (0002) DB. Live uvicorn smoke against a
+  temp seeded DB: teacher creates homework, student marks done, marks
+  submit→approve→publish, report-card fetch, guardian cross-child denial
+  (see delivery report).
+
+### M4 step 1 honest gaps
+
+- No file/photo homework attachments or submissions (no object storage), no teacher
+  feedback/return/release flow on submissions, no rubric or scheduled publish.
+- No report-card PDF/remarks/weightings/rank; grade bands and assessment types are
+  demo-labelled until the school confirms policy; approval authority
+  (principal vs admin) needs school confirmation.
+- No student/guardian correction *requests* (admin corrects directly, audited).
+- Android/admin UIs do not yet expose homework/results — backend API only in this step.
+- Push/SMS/email remain disabled adapters; Postgres still implemented-but-unproven
+  against a real server; migration `0003` verified on SQLite.

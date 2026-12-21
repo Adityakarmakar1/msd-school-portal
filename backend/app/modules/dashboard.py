@@ -17,7 +17,12 @@ from app.core.deps import CurrentUser, get_current_user
 from app.models import (STAFF_ROLES, Enrollment, Guardian, Notice,
                         RoleGrant, Section, StaffAssignment, Student,
                         Subject, TimetableVersion, User)
+from app.modules.assessments import (admin_academic_counts,
+                                     latest_result_summary,
+                                     teacher_assessment_summary)
 from app.modules.attendance import _section_day
+from app.modules.homework import (homework_counts_for_student,
+                                  teacher_homework_summary)
 from app.modules.common import (active_enrollment, section_grade_names,
                                 student_profile_for_user)
 from app.modules.notifications import unread_count as unread_notifications
@@ -46,7 +51,8 @@ def _common(db: Session, current: CurrentUser) -> dict:
     }
 
 
-def _student_block(db: Session, school_id: str, student: Student) -> dict:
+def _student_block(db: Session, school_id: str, student: Student,
+                   current: CurrentUser | None = None) -> dict:
     user = db.get(User, student.user_id)
     enrollment = active_enrollment(db, student.id)
     section_id = enrollment.section_id if enrollment else None
@@ -58,6 +64,11 @@ def _student_block(db: Session, school_id: str, student: Student) -> dict:
         "section_id": section_id, "section": section_name,
         "grade": grade_name,
         "attendance": attendance_summary(db, student.id),
+        # M4: homework pending/overdue/done + latest published result
+        # (explicit null before any publication, never fabricated).
+        "homework": homework_counts_for_student(db, student),
+        "latest_result": (latest_result_summary(db, current, student)
+                          if current is not None else None),
         "today_timetable": (today_periods(db, school_id, section_id=section_id)
                             if section_id else []),
     }
@@ -114,15 +125,21 @@ def dashboard(current: CurrentUser = Depends(get_current_user),
     role = current.active_role
     if role == "student":
         student = student_profile_for_user(db, current.id)
-        out["student"] = (_student_block(db, current.school_id, student)
+        out["student"] = (_student_block(db, current.school_id, student,
+                                         current)
                           if student else None)
         # Convenience mirrors of the student block for simple clients.
         out["attendance"] = out["student"]["attendance"] if student else None
         out["today_timetable"] = (out["student"]["today_timetable"]
                                   if student else [])
+        out["homework"] = out["student"]["homework"] if student else None
+        out["homework_pending"] = (out["student"]["homework"]["pending"]
+                                   if student else None)
+        out["latest_result"] = (out["student"]["latest_result"]
+                                if student else None)
     elif role == "guardian":
         out["children"] = [
-            {**_student_block(db, current.school_id, student),
+            {**_student_block(db, current.school_id, student, current),
              "relationship": link.relationship,
              "can_pay": link.can_pay, "can_pickup": link.can_pickup}
             for link, student in linked_children(db, current.id)]
@@ -158,12 +175,15 @@ def dashboard(current: CurrentUser = Depends(get_current_user),
             by_section.values(),
             key=lambda e: (e["grade"] or "", e["section"] or ""))
         out["pending_attendance"] = pending
+        out["homework_summary"] = teacher_homework_summary(db, current)
+        out["assessments"] = teacher_assessment_summary(db, current)
         out["today_timetable"] = today_periods(
             db, current.school_id, teacher_user_id=current.id)
     elif role in ("school_admin", "principal"):
         out.update(_admin_counts(db, current.school_id))
         out["read_only"] = role == "principal"
         out["upcoming_events_count"] = len(out["upcoming_events"])
+        out.update(admin_academic_counts(db, current.school_id))
     elif role == "accounts":
         # Minimal: no attendance, no academic detail.
         out["read_only"] = True

@@ -8,8 +8,8 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, String,
-                        Text, UniqueConstraint)
+from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer,
+                        String, Text, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -271,7 +271,8 @@ class AuditEvent(Base, TimestampMixin):
 
 ATTENDANCE_STATUSES = ("present", "absent", "late", "leave")
 ATTENDANCE_SESSION_STATUSES = ("draft", "submitted", "locked")
-NOTIFICATION_CATEGORIES = ("attendance_absence", "notice", "calendar", "system")
+NOTIFICATION_CATEGORIES = ("attendance_absence", "notice", "calendar", "system",
+                           "homework", "result")
 AUDIENCE_TYPES = ("whole_school", "grade", "section", "role")
 # audience_ref for audience_type="role": one of ROLES, or "staff" for
 # teacher+school_admin+principal+accounts.
@@ -407,3 +408,195 @@ class CalendarEvent(Base, TimestampMixin):
     audience_type: Mapped[str] = mapped_column(String(30), default="whole_school")
     audience_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="published")
+
+
+# --------------------------------------------------------------------- M4
+# Homework, assessments/marks, report cards (M4 step 1 backend).
+# No file storage exists yet: homework attachments are a labelled disabled
+# placeholder in API output, never a fake upload. Grading scheme is
+# configurable data (GradeBand rows); seeded bands/types are demo-labelled
+# (is_demo=True) until the school confirms its policy (PRD section 16).
+
+HOMEWORK_STATUSES = ("draft", "published", "archived")
+HOMEWORK_SUBMISSION_TYPES = ("offline", "text")
+HOMEWORK_STUDENT_STATUSES = ("pending", "done")
+ASSESSMENT_STATUSES = ("draft", "submitted", "approved", "published")
+MARK_STATES = ("present", "absent", "exempt")
+
+
+class Homework(Base, TimestampMixin):
+    """Teacher homework for one section+subject (PRD TCH-05 / STU-04).
+
+    Lifecycle: draft -> published -> archived (archive, never hard-delete
+    once published). submission_type offline = student marks done;
+    text = student submits text in-app. File upload is NOT implemented
+    (no object storage): the API reports attachments as disabled.
+    """
+    __tablename__ = "homework"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    section_id: Mapped[str] = mapped_column(ForeignKey("sections.id"), index=True)
+    subject_id: Mapped[str] = mapped_column(ForeignKey("subjects.id"), index=True)
+    teacher_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text, default="")
+    due_date: Mapped[date] = mapped_column(Date, index=True)
+    submission_type: Mapped[str] = mapped_column(String(20), default="offline")
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+
+
+class HomeworkStudentStatus(Base, TimestampMixin):
+    """Per-student completion. No row = pending. Text submissions keep the
+    latest text + version count; done_at/submitted_at are server stamps."""
+    __tablename__ = "homework_student_statuses"
+    __table_args__ = (UniqueConstraint(
+        "homework_id", "student_id", name="uq_homework_status_per_student"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    homework_id: Mapped[str] = mapped_column(ForeignKey("homework.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    submission_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submission_version: Mapped[int] = mapped_column(Integer, default=0)
+    submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+
+
+class AssessmentType(Base, TimestampMixin):
+    """Configurable assessment kind (unit test, term exam, ...).
+
+    Seeded rows are demo-labelled; admin manages the real list. No
+    weighting policy is implied (PRD section 16: unconfirmed).
+    """
+    __tablename__ = "assessment_types"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "code", name="uq_assessment_type_code_per_school"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    code: Mapped[str] = mapped_column(String(30))
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(30), default="active")
+
+
+class GradeBand(Base, TimestampMixin):
+    """Configurable grade band over percentage (inclusive bounds).
+
+    Seeded bands are DEMO ONLY (is_demo=True): the school has not
+    confirmed a grading scheme (PRD section 16), so report cards label
+    demo bands explicitly until admin replaces them.
+    """
+    __tablename__ = "grade_bands"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "grade_label", name="uq_grade_band_label_per_school"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    grade_label: Mapped[str] = mapped_column(String(20))
+    min_percentage: Mapped[float] = mapped_column(Float)
+    max_percentage: Mapped[float] = mapped_column(Float)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(30), default="active")
+
+
+class Assessment(Base, TimestampMixin):
+    """One assessment for a section+subject in a term (PRD TCH-07/ADM-05).
+
+    Workflow: draft -> submitted -> approved -> published. Publication
+    writes an immutable ResultPublication snapshot; corrections after
+    publication create a NEW snapshot version (admin only, reason +
+    audit). Students/guardians only ever read the latest snapshot.
+    Principal stays read-only (M2/M3 convention); school_admin approves
+    and publishes - see docs/M4_API_CONTRACT.md decision note.
+    """
+    __tablename__ = "assessments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    section_id: Mapped[str] = mapped_column(ForeignKey("sections.id"), index=True)
+    subject_id: Mapped[str] = mapped_column(ForeignKey("subjects.id"), index=True)
+    term_id: Mapped[str | None] = mapped_column(
+        ForeignKey("terms.id"), nullable=True, index=True)
+    assessment_type_id: Mapped[str] = mapped_column(
+        ForeignKey("assessment_types.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    max_marks: Mapped[float] = mapped_column(Float)
+    assessment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    submitted_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    approved_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    published_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    return_remarks: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # Latest publication snapshot version (0 = never published).
+    publication_version: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class MarkEntry(Base, TimestampMixin):
+    """Working marks row (draft entry; after publication it mirrors the
+    latest snapshot and can only change via admin correction).
+
+    state absent/exempt is distinct from a scored 0: marks_obtained is
+    null for absent/exempt and excluded from report-card denominators.
+    """
+    __tablename__ = "mark_entries"
+    __table_args__ = (UniqueConstraint(
+        "assessment_id", "student_id", name="uq_mark_entry_per_student"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    state: Mapped[str] = mapped_column(String(20), default="present")
+    marks_obtained: Mapped[float | None] = mapped_column(Float, nullable=True)
+    entered_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+
+
+class ResultPublication(Base, TimestampMixin):
+    """Immutable publication snapshot header (one per version)."""
+    __tablename__ = "result_publications"
+    __table_args__ = (UniqueConstraint(
+        "assessment_id", "version", name="uq_publication_version"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    published_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow)
+    is_correction: Mapped[bool] = mapped_column(Boolean, default=False)
+    correction_reason: Mapped[str | None] = mapped_column(
+        String(1000), nullable=True)
+
+
+class PublishedMark(Base, TimestampMixin):
+    """One student's mark inside a publication snapshot. Never updated."""
+    __tablename__ = "published_marks"
+    __table_args__ = (UniqueConstraint(
+        "publication_id", "student_id", name="uq_published_mark_per_student"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    publication_id: Mapped[str] = mapped_column(
+        ForeignKey("result_publications.id"), index=True)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    state: Mapped[str] = mapped_column(String(20), default="present")
+    marks_obtained: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_marks: Mapped[float] = mapped_column(Float)

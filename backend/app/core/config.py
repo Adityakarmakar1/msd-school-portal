@@ -46,7 +46,7 @@ class Settings:
     attendance_lock_after_hours: int = field(default_factory=lambda: int(
         os.environ.get("ATTENDANCE_LOCK_AFTER_HOURS", "0")))
     service_name: str = "msd-portal-api"
-    version: str = "0.3.0-m3"
+    version: str = "0.4.0-m4"
 
 
 settings = Settings()

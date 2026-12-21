@@ -1,4 +1,4 @@
-# MSD Portal Backend (M2 — identity & admin core)
+# MSD Portal Backend (M2 identity/admin + M3 attendance/notices/calendar + M4 homework/marks)
 
 FastAPI modular monolith implementing `docs/M2_API_CONTRACT.md`:
 activation/login/refresh auth, role + object-level authorisation on every
@@ -135,3 +135,16 @@ See `../docs/M3_API_CONTRACT.md` for the full contract. New modules:
 New env: `SCHOOL_TIMEZONE` (default `Asia/Kolkata`),
 `ATTENDANCE_LOCK_AFTER_HOURS` (default `0` = manual admin lock only).
 Tests: `tests/test_m3.py` (14 tests; 44 total with M2).
+
+## M4 step 1 (homework / assessments / marks / report cards)
+
+See `../docs/M4_API_CONTRACT.md` for the full contract. New modules:
+`app/modules/homework.py`, `app/modules/assessments.py`, shared scope helpers in
+`app/modules/academic_scope.py`; dashboard aggregates extended in
+`app/modules/dashboard.py`; models appended in `app/models.py`; migration
+`migrations/versions/0003_m4_homework_assessments.py`. API version `0.4.0-m4`.
+Key decisions: principal stays read-only (school_admin approves/publishes/corrects
+results); grade bands/assessment types are configurable rows, seeded demo-labelled
+(`is_demo`); absent/exempt excluded from report denominators; homework file
+attachments are a labelled disabled placeholder (no storage); no rank computed.
+Tests: `tests/test_m4.py` (13 tests; 57 total with M2+M3).
