@@ -1,18 +1,21 @@
-# MSD Public School Portal — M4 step 1 (backend academics)
+# MSD Public School Portal — M5 step 1 (backend finance)
 
 The MSD Public School Portal, built from the supplied development package following the
 approved implementation plan (`MSD_Implementation_Plan.md`): PRD governs behaviour, UI spec
 + design tokens govern presentation, collages guide layout only. Milestones so far:
 foundations/design system/app shell (M0+M1), identity & admin core (M2), and attendance,
 notices, notifications, calendar and role dashboards (M3, Android wired to the real API
-in M3 step 3), and homework, assessments/marks and report cards in the backend
-(M4 step 1, last section; Android/admin wiring follows).
+in M3 step 3), homework, assessments/marks and report cards in the backend (M4 step 1), and
+fees, invoices, manual payments and receipts in the backend (M5 step 1, last
+section; Android/admin wiring follows).
 
 > **All data is synthetic demo data** (seeded, fictional names/classes/notices, labelled
 > in-app). Sign-in, roles, attendance, notices and dashboards are real and checked by the
-> backend. Homework/results exist in the backend API (M4 step 1) but are not yet wired
-> into the Android/admin UIs. There is no payment (M5), no push notification, and
-> no real student data in this build.
+> backend. Homework/results (M4) and fees/payments (M5) exist in the backend API
+> but are not yet wired into the Android/admin UIs. There is **no real payment
+> gateway** (online payment is a disabled, labelled adapter until the school
+> chooses a provider; staff-recorded manual payments + receipts are real), no
+> push notification, and no real student data in this build.
 
 ## What's here
 
@@ -22,9 +25,9 @@ msd-school-portal/
 │   ├── app/                  API-wired app (M3): sign-in, dashboards, attendance, notices
 │   └── core/designsystem/    tokens → typed Kotlin, theme, reusable components
 ├── preview/    static web preview (phone frame) of the same demo — open index.html
-├── backend/    FastAPI API (M2+M3+M4): auth, people, timetable, attendance, notices, calendar, homework, marks
+├── backend/    FastAPI API (M2–M5): auth, people, timetable, attendance, notices, calendar, homework, marks, fees/payments
 ├── admin-web/  React/TS admin console (M2), wired to the backend
-├── docs/       M2/M3/M4 API contracts
+├── docs/       M2/M3/M4/M5 API contracts
 ├── docker-compose.yml / render.yaml   local stack / Render blueprint (untested deploy)
 └── README.md   this file
 ```
@@ -56,7 +59,7 @@ presenter role-jump buttons — handy for a projector. It is a visual preview, n
 | Real in this slice | Synthetic / disabled (labelled in-app) |
 |---|---|
 | Design tokens mapped 1:1 to typed Kotlin (light + dark), parity unit test | All seeded people, classes and notices are synthetic demo data |
-| Reusable components: buttons, fields, cards, metric cards, list rows, status pills, chips, child context selector, floating glass bottom nav with opaque fallback, attendance ring | Homework/results (M4) and fees/payment (M5): labelled not-enabled states, no fake numbers |
+| Reusable components: buttons, fields, cards, metric cards, list rows, status pills, chips, child context selector, floating glass bottom nav with opaque fallback, attendance ring | Homework/results (M4) and fees (M5) in the backend API, not yet in the UIs; **online payment disabled + labelled** (no gateway chosen), manual payments/receipts real |
 | Real sign-in + server-granted roles, role dashboards, attendance-taking, notices inbox with acknowledge, notifications inbox, calendar — all from the API (M3) | Push notifications: disabled adapter (`push_disabled`); in-app inbox is the record |
 | Child switcher updates all parent values atomically from the dashboard payload | Leave applications, PTM booking, grading: not in this build |
 | Dark mode, 48dp touch targets, TalkBack labels on key controls, offline cache with stale banner | Not yet run on a physical device/emulator by the build team (see M3 gaps) |
@@ -521,3 +524,82 @@ later steps). Full endpoint shapes, authz matrix, workflow states and decisions:
 - Android/admin UIs do not yet expose homework/results — backend API only in this step.
 - Push/SMS/email remain disabled adapters; Postgres still implemented-but-unproven
   against a real server; migration `0003` verified on SQLite.
+
+
+## M5 step 1 — Fees, invoices, payments and receipts (backend only)
+
+Backend milestone M5 step 1 is delivered in `backend/` (Android/admin wiring follows in
+later steps). Full endpoint shapes, authz matrix, money rules and decisions:
+**`docs/M5_API_CONTRACT.md`** — admin and Android steps build against that contract.
+
+### What's real in M5 step 1
+
+- **Fee configuration (ADM-06):** fee heads + versioned fee structures per grade/term,
+  managed by admin/**accounts** (principal read-only, teacher no fee access). Creating a
+  structure supersedes the previous version; editing amounts after invoices exist is
+  `409`. **Seeded amounts are demo-labelled** (`is_demo`) — the school fee policy is
+  unconfirmed (PRD §16). **Late fee is off by default**, only when a structure configures
+  a flat amount + grace days (snapshotted per invoice, assessed once lazily past grace);
+  the seeded grade-VIII demo structure enables a demo-labelled one, grade V is off.
+- **Invoices:** generated per student/section/grade for a term from the active structure,
+  line items snapshot at generation, concessions (fixed/percentage, reason + audit,
+  capped at balance) snapshot as negative lines. **Generation is idempotent** per
+  student+term+structure version; a second open invoice from a new version is blocked
+  unless explicitly allowed. States `unpaid/partially_paid/paid/waived/cancelled`,
+  overdue derived from due date + balance; waive/cancel need reason + audit.
+- **Payments ledger + receipts:** staff-recorded manual payments (cash/cheque/
+  UPI-at-office/bank transfer) by accounts/admin — partial payments, **overpay guard
+  `422`**, **idempotency keys** (replay returns the original, no duplicate allocation),
+  reversal with reason + audit (never deleted, balance recomputed, receipt kept and
+  marked void). Receipt numbers sequential per school/academic year
+  (`RCPT-2026-27-0001…`). **All money is integer paise (INR).**
+- **Online payment: disabled, honestly.** No gateway, no keys, no fake checkout:
+  initiation (guardian with `can_pay` only) returns
+  *"Online payment not enabled — school to choose provider"* and creates nothing.
+  Settlement can only come from manual recording or a **signature-verified webhook**
+  (HMAC scaffold; `PAYMENT_WEBHOOK_SECRET` unset = `503` disabled; event-id dedupe so a
+  duplicate delivery allocates once with one receipt; tested with synthetic payloads).
+  Never settled from a client callback.
+- **Authz:** student fees read-only (STU-07, `can_pay:false`); guardian linked children
+  only (cross-child `404`) with per-child `can_pay` exposed; accounts = finance operator;
+  principal read-only; teacher `403` on every fee endpoint. Privileged actions audited.
+- **Dashboards:** `GET /v1/dashboard` extended backward-compatibly — student/guardian
+  dues summary (outstanding paise, next due, overdue count, per child), accounts
+  collections-today + outstanding total (`read_only` now `false` for accounts),
+  admin/principal finance summary; teacher unchanged with no fee keys.
+- **Seed (synthetic, idempotent):** 3 demo fee heads, 2 demo structures (VIII ₹26,000,
+  V ₹21,500, Term 2), invoices for all 12 students (paid/partial/concession/overdue
+  mix), 4 manual payments with receipts, 1 demo concession. Demo check:
+  `student@demo.msd` outstanding 1,600,000 paise; school outstanding 23,000,000 paise;
+  collections today 1,000,000 paise. No notifications backfilled.
+- **Migration:** Alembic `0004` adds the ten M5 tables; API version `0.5.0-m5`; new
+  optional env `PAYMENT_WEBHOOK_SECRET` (unset = webhook disabled).
+
+### M5 step 1 verification
+
+- Backend: `cd backend && .venv/bin/python -m pytest tests -q` →
+  **74 passed** (57 M2–M4 + 17 new in `tests/test_m5.py`: seeded states/dashboards,
+  head/structure CRUD + versioning + snapshot immutability, generation idempotency +
+  double-billing guard, manual payment partial/overpay/idempotency/receipt sequence,
+  reversal restores balance + void receipt, concession percentage arithmetic/cap/revoke,
+  waive/cancel rules, full authz matrix incl. teacher-403/cross-child-404/principal
+  read-only, `can_pay` off, disabled online initiation, webhook
+  disabled/bad-signature/settle-once/dedupe/pending-order/failed/overpay, odd-paise
+  arithmetic, late-fee only-when-configured, seed idempotency, fee notifications).
+- Seed run twice on a temp DB: identical counts (12 invoices, 4 payments, 4 receipts).
+  Alembic `0004` verified on a fresh DB, on upgrade from `0003` (M5 tables dropped to
+  simulate a real M4 DB), and downgrade/re-upgrade. Live uvicorn smoke against a temp
+  seeded DB: accounts records a payment, guardian reads the receipt, student read-only,
+  teacher `403`, online initiation disabled (see delivery report).
+
+### M5 step 1 honest gaps
+
+- **No real gateway** — provider/checkout/settlement/reconciliation owner are school
+  decisions; webhook is a verified scaffold (synthetic payloads only), no reconciliation
+  queue/report or settlement-file matching yet.
+- No maker-checker on concessions/reversals/waivers (actor + reason + audit only), no
+  refunds workflow, no installment plans, no receipt PDF (JSON is printable-ready), no
+  fee reminders. Late fee is flat + lazily assessed, not scheduled accrual.
+- Android/admin UIs do not yet expose fees — backend API only in this step.
+- Push/SMS/email remain disabled adapters; Postgres still implemented-but-unproven
+  against a real server; migration `0004` verified on SQLite.

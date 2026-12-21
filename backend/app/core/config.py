@@ -45,8 +45,16 @@ class Settings:
     # since submission (checked on access; there is no scheduler).
     attendance_lock_after_hours: int = field(default_factory=lambda: int(
         os.environ.get("ATTENDANCE_LOCK_AFTER_HOURS", "0")))
+    # Online fee payment gateway: NOT enabled. No provider has been chosen
+    # by the school, so initiation returns a disabled, labelled adapter
+    # state and no checkout exists. PAYMENT_WEBHOOK_SECRET (school-owned,
+    # set in the host console only) enables signature verification on the
+    # webhook scaffold; unset = webhook disabled (503, labelled). Setting
+    # it does NOT enable checkout or any real gateway.
+    payment_webhook_secret: str = field(default_factory=lambda:
+                                        os.environ.get("PAYMENT_WEBHOOK_SECRET", ""))
     service_name: str = "msd-portal-api"
-    version: str = "0.4.0-m4"
+    version: str = "0.5.0-m5"
 
 
 settings = Settings()

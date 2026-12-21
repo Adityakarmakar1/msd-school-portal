@@ -1,4 +1,4 @@
-# MSD Portal Backend (M2 identity/admin + M3 attendance/notices/calendar + M4 homework/marks)
+# MSD Portal Backend (M2 identity/admin + M3 attendance/notices/calendar + M4 homework/marks + M5 fees/payments)
 
 FastAPI modular monolith implementing `docs/M2_API_CONTRACT.md`:
 activation/login/refresh auth, role + object-level authorisation on every
@@ -53,7 +53,7 @@ file loading built in).
 |---|---|
 | `admin@demo.msd` | school_admin (full) |
 | `principal@demo.msd` | principal (read-only + audit) |
-| `accounts@demo.msd` | accounts (read dashboard/students only) |
+| `accounts@demo.msd` | accounts (finance operator from M5; read dashboard/students) |
 | `teacher@demo.msd` | teacher, VIII-A Mathematics + class teacher |
 | `teacher2@demo.msd` | teacher, V-B Mathematics + class teacher |
 | `guardian@demo.msd` | guardian of 2 children (VIII-A + V-B) |
@@ -148,3 +148,22 @@ results); grade bands/assessment types are configurable rows, seeded demo-labell
 (`is_demo`); absent/exempt excluded from report denominators; homework file
 attachments are a labelled disabled placeholder (no storage); no rank computed.
 Tests: `tests/test_m4.py` (13 tests; 57 total with M2+M3).
+
+
+## M5 step 1 (fees / invoices / payments / receipts)
+
+See `../docs/M5_API_CONTRACT.md` for the full contract. New module:
+`app/modules/finance.py`; dashboard aggregates extended in
+`app/modules/dashboard.py`; models appended in `app/models.py`; migration
+`migrations/versions/0004_m5_finance.py`. API version `0.5.0-m5`.
+Money is integer paise (INR) everywhere. **No real payment gateway:**
+online initiation is a disabled, labelled adapter ("online payment not
+enabled — school to choose provider", no checkout/order created);
+settlement only via staff-recorded manual payment (accounts/admin) or a
+signature-verified webhook. New env: `PAYMENT_WEBHOOK_SECRET` (optional,
+school-owned; unset = webhook `503` disabled; setting it enables
+signature verification only, not checkout). Seeded fee amounts are
+demo-labelled (`is_demo`); late fee off unless a structure configures it.
+Student fees read-only (STU-07); guardian `can_pay` governs initiation;
+principal read-only; teacher no fee access.
+Tests: `tests/test_m5.py` (17 tests; 74 total with M2–M4).

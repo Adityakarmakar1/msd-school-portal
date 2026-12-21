@@ -350,3 +350,93 @@ class AssessmentReturnIn(BaseModel):
 class MarksCorrectionIn(BaseModel):
     reason: str = Field(min_length=1, max_length=1000)
     marks: list[MarkIn] = Field(min_length=1)
+
+
+# --------------------------------------------------------------------- M5
+# Finance. All amounts are integer paise (INR); pydantic rejects floats
+# for int fields with fractional parts, and gt/ge bounds reject negatives.
+
+class FeeHeadIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    code: str = Field(min_length=1, max_length=30)
+    description: str | None = Field(default=None, max_length=500)
+    is_demo: bool = False
+
+
+class FeeHeadPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    is_demo: bool | None = None
+    status: str | None = Field(default=None, pattern="^(active|inactive)$")
+
+
+class FeeStructureItemIn(BaseModel):
+    fee_head_id: str
+    amount_paise: int = Field(ge=0, le=100_000_000_00)
+
+
+class FeeStructureIn(BaseModel):
+    grade_id: str
+    term_id: str
+    name: str = Field(default="", max_length=200)
+    due_date: date
+    items: list[FeeStructureItemIn] = Field(min_length=1)
+    # Late fee is OFF by default; only a configured structure enables it.
+    late_fee_enabled: bool = False
+    late_fee_amount_paise: int = Field(default=0, ge=0, le=100_000_000_00)
+    late_fee_grace_days: int = Field(default=0, ge=0, le=365)
+    is_demo: bool = False
+
+
+class FeeStructurePatchIn(BaseModel):
+    name: str | None = Field(default=None, max_length=200)
+    due_date: date | None = None
+    items: list[FeeStructureItemIn] | None = Field(default=None, min_length=1)
+    late_fee_enabled: bool | None = None
+    late_fee_amount_paise: int | None = Field(default=None, ge=0,
+                                              le=100_000_000_00)
+    late_fee_grace_days: int | None = Field(default=None, ge=0, le=365)
+    is_demo: bool | None = None
+    status: str | None = Field(default=None, pattern="^(active|inactive)$")
+
+
+class FeeConcessionIn(BaseModel):
+    student_id: str
+    term_id: str | None = None
+    fee_head_id: str | None = None
+    concession_type: str = Field(default="fixed",
+                                 pattern="^(fixed|percentage)$")
+    amount_paise: int = Field(default=0, ge=0, le=100_000_000_00)
+    # Basis points: 10000 = 100%.
+    percent_bps: int = Field(default=0, ge=0, le=10000)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class InvoiceGenerateIn(BaseModel):
+    term_id: str
+    student_id: str | None = None
+    section_id: str | None = None
+    grade_id: str | None = None
+    fee_structure_id: str | None = None
+    due_date: date | None = None
+    # Allow a second open invoice for the same student+term from a
+    # different structure version (default: skipped, anti-double-billing).
+    allow_additional: bool = False
+
+
+class ManualPaymentIn(BaseModel):
+    invoice_id: str
+    amount_paise: int = Field(gt=0, le=100_000_000_00)
+    mode: str = Field(pattern="^(cash|cheque|upi_office|bank_transfer)$")
+    reference: str | None = Field(default=None, max_length=200)
+    idempotency_key: str = Field(min_length=1, max_length=200)
+    paid_on: date | None = None
+
+
+class OnlinePaymentInitiateIn(BaseModel):
+    invoice_id: str
+    amount_paise: int | None = Field(default=None, gt=0, le=100_000_000_00)

@@ -17,7 +17,8 @@ from app.core.security import hash_password, utcnow
 from app.modules.scope import school_today
 from app.models import (AcademicYear, Assessment, AssessmentType,
                         AttendanceRecord, AttendanceSession, CalendarEvent,
-                        Enrollment, Grade, GradeBand, Guardian,
+                        Enrollment, FeeConcession, FeeHead, FeeStructure,
+                        FeeStructureItem, Grade, GradeBand, Guardian,
                         GuardianStudentLink, Homework,
                         HomeworkStudentStatus, MarkEntry, Notice, Period,
                         PublishedMark, ResultPublication, RoleGrant, School,
@@ -331,6 +332,122 @@ def _seed_m4(db: Session, school: School, admin_user: User, teacher: User,
             "assessment_types": len(types), "grade_bands": len(bands)}
 
 
+
+def _seed_m5(db: Session, school: School, accounts_user: User,
+             year: AcademicYear, grade_v: Grade, grade_viii: Grade,
+             students: dict[str, Student],
+             students_by_section: dict[str, list[Student]]) -> dict:
+    """M5 synthetic finance data: DEMO fee heads/structures (amounts are
+    invented for the demo and labelled is_demo - the school fee policy
+    is unconfirmed, PRD section 16), invoices for every seeded student
+    in Term 2 (mix unpaid/partial/paid/overdue), staff-recorded manual
+    payments with sequential receipts, one demo concession.
+
+    Online payment is NOT seeded: there is no gateway. The grade VIII
+    demo structure carries a demo-labelled late-fee config so the
+    mechanism is visible; grade V has late fee off (the default).
+    Idempotent: natural-key get-or-create + payment idempotency keys;
+    re-running creates no duplicates and moves no due dates.
+    """
+    from app.modules.finance import generate_invoice, record_manual_payment
+
+    today = school_today()
+    term2 = db.scalar(select(Term).where(
+        Term.academic_year_id == year.id, Term.name == "Term 2"))
+    heads = {}
+    for name, code in [("Tuition Fee (demo)", "TUITION"),
+                       ("Transport Fee (demo)", "TRANSPORT"),
+                       ("Activity Fee (demo)", "ACTIVITY")]:
+        heads[code] = _get_or_create(
+            db, FeeHead, school_id=school.id, code=code,
+            defaults={"name": name, "is_demo": True,
+                      "description": "Demo fee head - school to confirm "
+                                     "its fee heads."})
+    # (grade, [(code, paise)], late fee enabled, late paise, grace days)
+    structure_specs = [
+        (grade_viii, [("TUITION", 1_800_000), ("TRANSPORT", 600_000),
+                      ("ACTIVITY", 200_000)], True, 50_000, 7),
+        (grade_v, [("TUITION", 1_400_000), ("TRANSPORT", 600_000),
+                   ("ACTIVITY", 150_000)], False, 0, 0),
+    ]
+    structures: dict[str, FeeStructure] = {}
+    for grade, items, late_enabled, late_paise, grace in structure_specs:
+        structure = _get_or_create(
+            db, FeeStructure, school_id=school.id, grade_id=grade.id,
+            term_id=term2.id, version=1,
+            defaults={"academic_year_id": year.id,
+                      "name": f"Grade {grade.name} Term 2 fees (demo)",
+                      "due_date": today + timedelta(days=14),
+                      "late_fee_enabled": late_enabled,
+                      "late_fee_amount_paise": late_paise,
+                      "late_fee_grace_days": grace, "is_demo": True,
+                      "status": "active",
+                      "created_by_user_id": accounts_user.id})
+        structures[grade.id] = structure
+        for order, (code, amount) in enumerate(items):
+            _get_or_create(
+                db, FeeStructureItem, fee_structure_id=structure.id,
+                fee_head_id=heads[code].id,
+                defaults={"school_id": school.id, "amount_paise": amount,
+                          "sort_order": order})
+    db.flush()
+    # One demo concession, created before generation so it snapshots
+    # onto the invoice (fixed Rs 2,000 off for student3).
+    concession_student = students["student3@demo.msd"]
+    _get_or_create(
+        db, FeeConcession, school_id=school.id,
+        student_id=concession_student.id, term_id=term2.id,
+        reason="Demo concession (synthetic) - school policy unconfirmed.",
+        defaults={"concession_type": "fixed", "amount_paise": 200_000,
+                  "status": "active",
+                  "created_by_user_id": accounts_user.id})
+    db.flush()
+    # Invoices for all seeded students; two VIII-B invoices get past due
+    # dates on first creation so overdue states exist in the demo.
+    overdue_offsets = {"student5@demo.msd": -10, "student6@demo.msd": -3}
+    invoices: dict[str, object] = {}
+    for identifier, student in students.items():
+        enrollment_section = next(
+            (section_id for section_id, roster in
+             students_by_section.items() if student in roster), None)
+        section_grade = None
+        if enrollment_section:
+            section = db.get(Section, enrollment_section)
+            section_grade = section.grade_id if section else None
+        structure = structures.get(section_grade or "")
+        if structure is None:
+            continue
+        invoice, created = generate_invoice(
+            db, student=student, structure=structure,
+            actor_user_id=accounts_user.id)
+        if created and identifier in overdue_offsets:
+            invoice.due_date = today + timedelta(
+                days=overdue_offsets[identifier])
+            db.flush()
+        invoices[identifier] = invoice
+    # Staff-recorded manual payments (receipts issued sequentially).
+    # (student, paise, mode, reference, paid_on offset days)
+    payment_specs = [
+        ("student@demo.msd", 1_000_000, "cash", "DEMO-CASH-1", 0),
+        ("student2@demo.msd", 2_600_000, "bank_transfer", "DEMO-NEFT-1", -2),
+        ("student9@demo.msd", 500_000, "upi_office", "DEMO-UPI-1", -1),
+        ("student10@demo.msd", 2_150_000, "cheque", "DEMO-CHQ-1", -5),
+    ]
+    for identifier, amount, mode, reference, offset in payment_specs:
+        invoice = invoices.get(identifier)
+        if invoice is None:
+            continue
+        record_manual_payment(
+            db, invoice=invoice, amount_paise=amount, mode=mode,
+            reference=reference,
+            idempotency_key=f"seed-m5-{reference.lower()}",
+            actor_user_id=accounts_user.id,
+            paid_on=today + timedelta(days=offset))
+    return {"fee_heads": len(heads), "fee_structures": len(structures),
+            "fee_invoices": len(invoices),
+            "fee_payments": len(payment_specs), "fee_concessions": 1}
+
+
 def seed_demo(db: Session) -> dict:
     school = _get_or_create(db, School, code="MSD-DEMO",
                             defaults={"name": "MSD Public School (Demo)"})
@@ -365,7 +482,8 @@ def seed_demo(db: Session) -> dict:
     admin_user = _user(db, school, "admin@demo.msd", "Demo Admin",
                        ["school_admin"])
     _user(db, school, "principal@demo.msd", "Demo Principal", ["principal"])
-    _user(db, school, "accounts@demo.msd", "Demo Accounts", ["accounts"])
+    accounts_user = _user(db, school, "accounts@demo.msd",
+                          "Demo Accounts", ["accounts"])
     teacher = _user(db, school, "teacher@demo.msd", "Demo Teacher", ["teacher"])
     teacher2 = _user(db, school, "teacher2@demo.msd", "Demo Teacher Two", ["teacher"])
     guardian_user = _user(db, school, "guardian@demo.msd", "Demo Guardian", ["guardian"])
@@ -451,8 +569,11 @@ def seed_demo(db: Session) -> dict:
                   students_by_section)
     m4 = _seed_m4(db, school, admin_user, teacher, teacher2, year,
                   subjects, sec_vb, sec_viiia, students_by_section)
+    m5 = _seed_m5(db, school, accounts_user, year, grade_v, grade_viii,
+                  students, students_by_section)
     db.commit()
-    return {"school": school.name, "students": len(students), **m3, **m4}
+    return {"school": school.name, "students": len(students), **m3, **m4,
+            **m5}
 
 
 def main() -> None:

@@ -272,7 +272,7 @@ class AuditEvent(Base, TimestampMixin):
 ATTENDANCE_STATUSES = ("present", "absent", "late", "leave")
 ATTENDANCE_SESSION_STATUSES = ("draft", "submitted", "locked")
 NOTIFICATION_CATEGORIES = ("attendance_absence", "notice", "calendar", "system",
-                           "homework", "result")
+                           "homework", "result", "fee")
 AUDIENCE_TYPES = ("whole_school", "grade", "section", "role")
 # audience_ref for audience_type="role": one of ROLES, or "staff" for
 # teacher+school_admin+principal+accounts.
@@ -600,3 +600,304 @@ class PublishedMark(Base, TimestampMixin):
     state: Mapped[str] = mapped_column(String(20), default="present")
     marks_obtained: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_marks: Mapped[float] = mapped_column(Float)
+
+
+# --------------------------------------------------------------------- M5
+# Finance: fee heads/structures, concessions, invoices, payments ledger,
+# receipts, online-payment webhook scaffold (M5 step 1 backend).
+# Money is ALWAYS integer paise (INR); floats never touch amounts.
+# There is NO real payment gateway: online initiation is a disabled,
+# labelled adapter; settlement can only come from a signature-verified
+# webhook (PAYMENT_WEBHOOK_SECRET) or staff-recorded manual payment.
+# Seeded amounts/structures are demo-labelled (is_demo=True): the school
+# fee policy is unconfirmed (PRD section 16).
+
+FEE_STRUCTURE_STATUSES = ("active", "inactive", "superseded")
+INVOICE_STATUSES = ("unpaid", "partially_paid", "paid", "waived", "cancelled")
+INVOICE_LINE_KINDS = ("fee", "concession")
+CONCESSION_TYPES = ("fixed", "percentage")
+CONCESSION_STATUSES = ("active", "applied", "revoked")
+PAYMENT_CHANNELS = ("manual", "online")
+PAYMENT_MODES = ("cash", "cheque", "upi_office", "bank_transfer", "online")
+MANUAL_PAYMENT_MODES = ("cash", "cheque", "upi_office", "bank_transfer")
+PAYMENT_STATUSES = ("pending", "recorded", "reversed", "failed")
+WEBHOOK_EVENT_STATUSES = ("processed", "rejected")
+
+
+class FeeHead(Base, TimestampMixin):
+    """Configurable fee head (tuition, transport, ...). Seeded heads are
+    demo-labelled; admin/accounts manage the real list."""
+    __tablename__ = "fee_heads"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "code", name="uq_fee_head_code_per_school"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    code: Mapped[str] = mapped_column(String(30))
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(30), default="active")
+
+
+class FeeStructure(Base, TimestampMixin):
+    """Fee structure for one grade + term, versioned.
+
+    Creating a structure for a grade+term that already has an active one
+    supersedes it (version = previous max + 1); invoices keep pointing at
+    the exact version they were generated from and snapshot its amounts,
+    so later structure changes never rewrite issued invoices. Late fee is
+    OFF unless configured here (flat amount + grace days); no late-fee
+    policy is implied by the seed (demo-labelled where enabled).
+    """
+    __tablename__ = "fee_structures"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "grade_id", "term_id", "version",
+        name="uq_fee_structure_version"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    grade_id: Mapped[str] = mapped_column(ForeignKey("grades.id"), index=True)
+    term_id: Mapped[str] = mapped_column(ForeignKey("terms.id"), index=True)
+    academic_year_id: Mapped[str | None] = mapped_column(
+        ForeignKey("academic_years.id"), nullable=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    due_date: Mapped[date] = mapped_column(Date)
+    late_fee_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    late_fee_amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    late_fee_grace_days: Mapped[int] = mapped_column(Integer, default=0)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(30), default="active")
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+
+
+class FeeStructureItem(Base, TimestampMixin):
+    __tablename__ = "fee_structure_items"
+    __table_args__ = (UniqueConstraint(
+        "fee_structure_id", "fee_head_id", name="uq_fee_structure_item_head"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    fee_structure_id: Mapped[str] = mapped_column(
+        ForeignKey("fee_structures.id"), index=True)
+    fee_head_id: Mapped[str] = mapped_column(ForeignKey("fee_heads.id"), index=True)
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class FeeConcession(Base, TimestampMixin):
+    """Per-student concession/discount (admin/accounts, reason + audit).
+
+    fixed: amount_paise off. percentage: percent_bps (basis points,
+    10000 = 100%) off the invoice subtotal (or off one fee head's line
+    when fee_head_id is set), rounded half-up to whole paise.
+    Lifecycle: active (awaiting invoice generation) -> applied (snapshot
+    on an invoice) -> revoked (effect removed from an open invoice).
+    term_id null = applies to the next generated invoice any term.
+    """
+    __tablename__ = "fee_concessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    term_id: Mapped[str | None] = mapped_column(
+        ForeignKey("terms.id"), nullable=True, index=True)
+    fee_head_id: Mapped[str | None] = mapped_column(
+        ForeignKey("fee_heads.id"), nullable=True)
+    concession_type: Mapped[str] = mapped_column(String(20), default="fixed")
+    amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    percent_bps: Mapped[int] = mapped_column(Integer, default=0)
+    applied_amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    reason: Mapped[str] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(String(30), default="active")
+    applied_invoice_id: Mapped[str | None] = mapped_column(
+        ForeignKey("fee_invoices.id"), nullable=True, index=True)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    revoked_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    revoke_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+
+
+class FeeInvoice(Base, TimestampMixin):
+    """One student's invoice for a term, generated from a structure version.
+
+    Amounts are integer paise snapshots: subtotal (fee lines) minus
+    concessions plus any assessed late fee = total. paid_paise is
+    recomputed from recorded (non-reversed) payments on every change.
+    status unpaid|partially_paid|paid is derived from balance;
+    waived/cancelled are explicit staff actions with reason + audit.
+    Overdue is derived (open + balance > 0 + due_date before school
+    today), never stored. Unique (student, term, structure) makes
+    regeneration from the same structure version idempotent.
+    """
+    __tablename__ = "fee_invoices"
+    __table_args__ = (UniqueConstraint(
+        "student_id", "term_id", "fee_structure_id",
+        name="uq_invoice_student_term_structure"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    term_id: Mapped[str] = mapped_column(ForeignKey("terms.id"), index=True)
+    academic_year_id: Mapped[str | None] = mapped_column(
+        ForeignKey("academic_years.id"), nullable=True)
+    fee_structure_id: Mapped[str] = mapped_column(
+        ForeignKey("fee_structures.id"), index=True)
+    structure_version: Mapped[int] = mapped_column(Integer, default=1)
+    invoice_number: Mapped[str] = mapped_column(String(50), index=True)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    due_date: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="unpaid")
+    subtotal_paise: Mapped[int] = mapped_column(Integer, default=0)
+    concession_paise: Mapped[int] = mapped_column(Integer, default=0)
+    late_fee_paise: Mapped[int] = mapped_column(Integer, default=0)
+    total_paise: Mapped[int] = mapped_column(Integer, default=0)
+    paid_paise: Mapped[int] = mapped_column(Integer, default=0)
+    waived_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # Late-fee config snapshot from the structure at generation time.
+    late_fee_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    late_fee_amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    late_fee_grace_days: Mapped[int] = mapped_column(Integer, default=0)
+    late_fee_assessed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    generated_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    waived_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    waived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    waive_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    cancelled_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+
+
+class FeeInvoiceLine(Base, TimestampMixin):
+    """Snapshot line: fee-head label + amount frozen at generation.
+    Concession lines carry a negative amount and link the concession."""
+    __tablename__ = "fee_invoice_lines"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    invoice_id: Mapped[str] = mapped_column(
+        ForeignKey("fee_invoices.id"), index=True)
+    fee_head_id: Mapped[str | None] = mapped_column(
+        ForeignKey("fee_heads.id"), nullable=True)
+    concession_id: Mapped[str | None] = mapped_column(
+        ForeignKey("fee_concessions.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), default="fee")
+    label: Mapped[str] = mapped_column(String(200))
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class FeePayment(Base, TimestampMixin):
+    """Payments ledger entry allocated to exactly one invoice.
+
+    Manual payments are recorded by accounts/admin (cash/cheque/
+    UPI-at-office/bank transfer) and settle immediately. Online payments
+    start pending and can ONLY settle via a signature-verified webhook
+    (never a client callback/redirect). idempotency_key is unique per
+    school: replaying the same key returns the original entry.
+    Reversal never deletes: status flips to reversed with reason + audit
+    and the invoice balance is recomputed.
+    """
+    __tablename__ = "fee_payments"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "idempotency_key", name="uq_payment_idempotency_per_school"),
+        UniqueConstraint("school_id", "provider_transaction_id",
+                         name="uq_payment_provider_txn_per_school"))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    invoice_id: Mapped[str] = mapped_column(
+        ForeignKey("fee_invoices.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    academic_year_id: Mapped[str | None] = mapped_column(
+        ForeignKey("academic_years.id"), nullable=True)
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    channel: Mapped[str] = mapped_column(String(20), default="manual")
+    mode: Mapped[str] = mapped_column(String(30), default="cash")
+    reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(200), index=True)
+    status: Mapped[str] = mapped_column(String(30), default="recorded")
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    recorded_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    provider: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    provider_order_id: Mapped[str | None] = mapped_column(
+        String(200), nullable=True, index=True)
+    provider_transaction_id: Mapped[str | None] = mapped_column(
+        String(200), nullable=True)
+    reversed_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    reversed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    reversal_reason: Mapped[str | None] = mapped_column(
+        String(1000), nullable=True)
+
+
+class FeeReceiptCounter(Base, TimestampMixin):
+    """Sequential receipt/invoice numbering per school + academic year."""
+    __tablename__ = "fee_receipt_counters"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "academic_year_id", "kind",
+        name="uq_fee_counter_per_year_kind"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    academic_year_id: Mapped[str | None] = mapped_column(
+        ForeignKey("academic_years.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), default="receipt")
+    next_number: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class FeeReceipt(Base, TimestampMixin):
+    """Immutable receipt snapshot issued when a payment settles.
+    Reversal does not delete or renumber it; the receipt view shows the
+    payment's current status so a reversed receipt is visibly void."""
+    __tablename__ = "fee_receipts"
+    __table_args__ = (UniqueConstraint(
+        "school_id", "receipt_number", name="uq_receipt_number_per_school"),
+        UniqueConstraint("payment_id", name="uq_receipt_per_payment"))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str] = mapped_column(ForeignKey("schools.id"), index=True)
+    payment_id: Mapped[str] = mapped_column(
+        ForeignKey("fee_payments.id"), index=True)
+    invoice_id: Mapped[str] = mapped_column(
+        ForeignKey("fee_invoices.id"), index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
+    academic_year_id: Mapped[str | None] = mapped_column(
+        ForeignKey("academic_years.id"), nullable=True)
+    receipt_number: Mapped[str] = mapped_column(String(50), index=True)
+    sequence: Mapped[int] = mapped_column(Integer)
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    mode: Mapped[str] = mapped_column(String(30))
+    reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    student_name: Mapped[str] = mapped_column(String(200), default="")
+    admission_no: Mapped[str] = mapped_column(String(50), default="")
+    invoice_number: Mapped[str] = mapped_column(String(50), default="")
+    issued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow)
+
+
+class PaymentWebhookEvent(Base, TimestampMixin):
+    """Verified webhook deliveries, deduped by provider event id so a
+    duplicate delivery allocates once and issues one receipt."""
+    __tablename__ = "payment_webhook_events"
+    __table_args__ = (UniqueConstraint(
+        "provider_event_id", name="uq_webhook_event_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    school_id: Mapped[str | None] = mapped_column(
+        ForeignKey("schools.id"), nullable=True, index=True)
+    provider_event_id: Mapped[str] = mapped_column(String(200), index=True)
+    event_type: Mapped[str] = mapped_column(String(100), default="")
+    status: Mapped[str] = mapped_column(String(30), default="processed")
+    payment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("fee_payments.id"), nullable=True)
+    payload_hash: Mapped[str] = mapped_column(String(64), default="")
+    detail: Mapped[str] = mapped_column(String(500), default="")
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow)

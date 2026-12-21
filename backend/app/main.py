@@ -1,4 +1,4 @@
-"""MSD Portal API — FastAPI modular monolith (M2 identity/admin + M3 attendance/notices/calendar/dashboards + M4 homework/assessments/report cards)."""
+"""MSD Portal API — FastAPI modular monolith (M2 identity/admin + M3 attendance/notices/calendar/dashboards + M4 homework/assessments/report cards + M5 fees/payments)."""
 from __future__ import annotations
 
 import uuid
@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal, init_db
 from app.core.errors import install_error_handlers
 from app.modules import (academics, admin, assessments, attendance, audit,
-                         calendar_events, dashboard, homework, identity,
+                         calendar_events, dashboard, finance, homework, identity,
                          notices, notifications, timetable)
 
 
@@ -59,5 +59,5 @@ app.get("/v1/health", tags=["health"])(_health)
 
 for module in (identity, admin, academics, timetable, audit,
                attendance, notifications, notices, calendar_events,
-               homework, assessments, dashboard):
+               homework, assessments, finance, dashboard):
     app.include_router(module.router, prefix="/v1")

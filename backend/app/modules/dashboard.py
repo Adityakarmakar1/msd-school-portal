@@ -25,6 +25,8 @@ from app.modules.homework import (homework_counts_for_student,
                                   teacher_homework_summary)
 from app.modules.common import (active_enrollment, section_grade_names,
                                 student_profile_for_user)
+from app.modules.finance import (fees_summary_for_student,
+                                 finance_school_summary)
 from app.modules.notifications import unread_count as unread_notifications
 from app.modules.scope import (attendance_summary, event_out,
                                linked_children, notice_out,
@@ -71,6 +73,9 @@ def _student_block(db: Session, school_id: str, student: Student,
                           if current is not None else None),
         "today_timetable": (today_periods(db, school_id, section_id=section_id)
                             if section_id else []),
+        # M5: fee dues summary (paise); student view stays read-only and
+        # guardian blocks add can_pay alongside (STU-07 / PAR-05).
+        "fees": fees_summary_for_student(db, student.id),
     }
 
 
@@ -137,6 +142,7 @@ def dashboard(current: CurrentUser = Depends(get_current_user),
                                    if student else None)
         out["latest_result"] = (out["student"]["latest_result"]
                                 if student else None)
+        out["fees"] = out["student"]["fees"] if student else None
     elif role == "guardian":
         out["children"] = [
             {**_student_block(db, current.school_id, student, current),
@@ -184,9 +190,13 @@ def dashboard(current: CurrentUser = Depends(get_current_user),
         out["read_only"] = role == "principal"
         out["upcoming_events_count"] = len(out["upcoming_events"])
         out.update(admin_academic_counts(db, current.school_id))
+        # M5: finance summary (principal read-only, same numbers).
+        out["fees"] = finance_school_summary(db, current.school_id)
     elif role == "accounts":
-        # Minimal: no attendance, no academic detail.
-        out["read_only"] = True
+        # M5: accounts is the finance operator (collections/outstanding);
+        # still no attendance or academic detail.
+        out["read_only"] = False
+        out["fees"] = finance_school_summary(db, current.school_id)
         out["students"] = db.scalar(
             select(func.count()).select_from(Student).where(
                 Student.school_id == current.school_id)) or 0
