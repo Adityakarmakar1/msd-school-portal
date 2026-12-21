@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-appbg text-ink font-sans antialiased;
+}
+
+/* Dense, accessible tables */
+.data-table {
+  @apply w-full border-collapse text-sm;
+}
+.data-table th {
+  @apply border-b border-outline bg-slate-50 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-secondary;
+}
+.data-table td {
+  @apply border-b border-outline px-3 py-2 align-middle;
+}
+.data-table tbody tr:hover {
+  @apply bg-accentSurface/40;
+}
+
+:focus-visible {
+  outline: 2px solid #d89a15;
+  outline-offset: 1px;
+}

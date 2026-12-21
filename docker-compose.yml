@@ -1,0 +1,38 @@
+# Local development stack (synthetic demo data). Dev-only credentials below —
+# never use these values outside your own machine.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: msd
+      POSTGRES_USER: msd
+      POSTGRES_PASSWORD: msd_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - msd_pgdata:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://msd:msd_dev_password@db:5432/msd
+      JWT_SECRET: dev-only-change-me
+      MSD_SEED_DEMO: "true"
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+
+  admin-web:
+    build:
+      context: ./admin-web
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  msd_pgdata:

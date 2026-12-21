@@ -1,0 +1,235 @@
+import { useState } from 'react';
+import { roleLabel, useAuth } from './lib/auth';
+import type { Role } from './lib/types';
+import { Button, LogoTile, Select } from './components/ui';
+import { LoginPage } from './pages/Login';
+import { DashboardPage } from './pages/Dashboard';
+import { StudentsPage } from './pages/Students';
+import { GuardiansPage } from './pages/Guardians';
+import { StaffPage } from './pages/Staff';
+import { ImportPage } from './pages/Import';
+import { AcademicsPage } from './pages/Academics';
+import { TimetablePage } from './pages/Timetable';
+import { AuditPage } from './pages/Audit';
+
+type PageKey =
+  | 'dashboard'
+  | 'students'
+  | 'guardians'
+  | 'staff'
+  | 'import'
+  | 'academics'
+  | 'timetable'
+  | 'audit';
+
+const NAV: { key: PageKey; label: string }[] = [
+  { key: 'dashboard', label: 'Dashboard' },
+  { key: 'students', label: 'Students' },
+  { key: 'guardians', label: 'Guardians' },
+  { key: 'staff', label: 'Staff' },
+  { key: 'import', label: 'CSV Import' },
+  { key: 'academics', label: 'Academic Setup' },
+  { key: 'timetable', label: 'Timetable' },
+  { key: 'audit', label: 'Audit Log' },
+];
+
+const LATER: { label: string; milestone: string }[] = [
+  { label: 'Attendance', milestone: 'M3' },
+  { label: 'Notices', milestone: 'M3' },
+  { label: 'Fees', milestone: 'M5' },
+];
+
+export default function App() {
+  const { user, isAdminRole } = useAuth();
+  const [page, setPage] = useState<PageKey>('dashboard');
+
+  if (!user) return <LoginPage />;
+  if (!isAdminRole) return <NonAdminNotice />;
+
+  return (
+    <div className="flex min-h-screen">
+      {/* Sidebar — 240px navy */}
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-navy text-white">
+        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-4">
+          <LogoTile size={44} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-tight">MSD School Portal</p>
+            <p className="text-xs text-white/60">Admin console</p>
+          </div>
+        </div>
+        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Admin">
+          <ul className="space-y-0.5">
+            {NAV.map((item) => (
+              <li key={item.key}>
+                <button
+                  onClick={() => setPage(item.key)}
+                  aria-current={page === item.key ? 'page' : undefined}
+                  className={`w-full rounded-md px-3 py-2 text-left text-sm transition ${
+                    page === item.key
+                      ? 'bg-gradient-to-r from-goldLight to-gold font-semibold text-onPrimary'
+                      : 'text-white/85 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mb-1 mt-6 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">
+            Later milestones
+          </p>
+          <ul className="space-y-0.5">
+            {LATER.map((item) => (
+              <li key={item.label}>
+                <span
+                  className="flex cursor-not-allowed items-center justify-between rounded-md px-3 py-2 text-sm text-white/40"
+                  aria-disabled="true"
+                  title={`Planned for ${item.milestone} — not built yet`}
+                >
+                  {item.label}
+                  <span className="rounded-full border border-white/20 px-1.5 py-px text-[10px] font-medium">
+                    {item.milestone} · later
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-relaxed text-white/50">
+          M2 build · synthetic demo data only. No real student records.
+        </p>
+      </aside>
+
+      {/* Main column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar />
+        <main className="mx-auto w-full max-w-7xl flex-1 p-6">
+          {page === 'dashboard' ? <DashboardPage /> : null}
+          {page === 'students' ? <StudentsPage /> : null}
+          {page === 'guardians' ? <GuardiansPage /> : null}
+          {page === 'staff' ? <StaffPage /> : null}
+          {page === 'import' ? <ImportPage /> : null}
+          {page === 'academics' ? <AcademicsPage /> : null}
+          {page === 'timetable' ? <TimetablePage /> : null}
+          {page === 'audit' ? <AuditPage /> : null}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function Topbar() {
+  const { user, logout, switchRole } = useAuth();
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!user) return null;
+
+  const onSwitch = async (role: Role) => {
+    if (role === user.active_role) return;
+    setSwitching(true);
+    setError(null);
+    try {
+      await switchRole(role);
+    } catch {
+      setError('Could not switch role. Please try again.');
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  return (
+    <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-outline bg-white px-6 shadow-sm">
+      <div className="flex items-center gap-3">
+        <h2 className="text-base font-semibold text-ink">MSD Public School</h2>
+        <span className="rounded-full border border-gold/50 bg-accentSurface px-2.5 py-0.5 text-xs font-semibold tracking-wide text-accentText">
+          DEMO · synthetic data
+        </span>
+        {error ? (
+          <span className="text-xs text-danger" role="alert">
+            {error}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex items-center gap-3">
+        <div className="text-right">
+          <p className="text-sm font-medium leading-tight text-ink">{user.display_name}</p>
+          <p className="text-xs leading-tight text-secondary">
+            {user.identifier} · {roleLabel(user.active_role)}
+          </p>
+        </div>
+        {user.roles.length > 1 ? (
+          <div className="w-44">
+            <Select
+              aria-label="Switch active role"
+              value={user.active_role}
+              disabled={switching}
+              onChange={(e) => onSwitch(e.target.value as Role)}
+            >
+              {user.roles.map((r) => (
+                <option key={r} value={r}>
+                  Act as {roleLabel(r)}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+        <Button variant="secondary" onClick={() => logout()}>
+          Sign out
+        </Button>
+      </div>
+    </header>
+  );
+}
+
+/** Signed in, but the active role has no admin-console access (teacher/guardian/student). */
+function NonAdminNotice() {
+  const { user, logout, switchRole } = useAuth();
+  const [switching, setSwitching] = useState(false);
+  if (!user) return null;
+  const adminRoles = user.roles.filter((r) =>
+    ['school_admin', 'principal', 'accounts'].includes(r),
+  );
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-headerDeep via-navy to-headerDeep p-4">
+      <div className="w-full max-w-md rounded-lg bg-white p-6 text-center shadow-xl">
+        <div className="flex justify-center">
+          <LogoTile size={64} />
+        </div>
+        <h1 className="mt-4 text-lg font-semibold text-ink">Admin console is for school staff</h1>
+        <p className="mt-2 text-sm text-secondary">
+          You are signed in as <strong className="text-ink">{user.display_name}</strong> (
+          {user.identifier}) with the role{' '}
+          <strong className="text-ink">{roleLabel(user.active_role)}</strong>. This console needs a
+          School Admin, Principal or Accounts role. Teachers, guardians and students use the MSD
+          mobile app.
+        </p>
+        {adminRoles.length > 0 ? (
+          <div className="mt-4 space-y-2">
+            <p className="text-sm text-secondary">You also hold an admin role — switch to continue:</p>
+            {adminRoles.map((r) => (
+              <Button
+                key={r}
+                className="w-full"
+                disabled={switching}
+                onClick={async () => {
+                  setSwitching(true);
+                  try {
+                    await switchRole(r);
+                  } finally {
+                    setSwitching(false);
+                  }
+                }}
+              >
+                Continue as {roleLabel(r)}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+        <Button variant="secondary" className="mt-4 w-full" onClick={() => logout()}>
+          Sign out
+        </Button>
+      </div>
+    </div>
+  );
+}

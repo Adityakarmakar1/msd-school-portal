@@ -1,0 +1,692 @@
+{
+  "name": "MSD Public School Android design system",
+  "version": "1.0",
+  "status": "proposed; validate on physical devices",
+  "units": {
+    "dimensions": "dp",
+    "typography": "sp",
+    "duration": "ms",
+    "colors": "sRGB hex"
+  },
+  "theme": {
+    "modes": [
+      "system",
+      "light",
+      "dark"
+    ],
+    "colors": {
+      "background": {
+        "light": "#F5F7FA",
+        "dark": "#0B1623"
+      },
+      "surface": {
+        "light": "#FFFFFF",
+        "dark": "#142435"
+      },
+      "surfaceSubtle": {
+        "light": "#F0F3F7",
+        "dark": "#1A2D40"
+      },
+      "surfaceRaised": {
+        "light": "#FFFFFF",
+        "dark": "#20364A"
+      },
+      "header": {
+        "light": "#102A42",
+        "dark": "#0B1F33"
+      },
+      "headerDeep": {
+        "light": "#0B1F33",
+        "dark": "#071522"
+      },
+      "headerText": {
+        "light": "#FFFFFF",
+        "dark": "#FFFFFF"
+      },
+      "headerMuted": {
+        "light": "#D4E1EE",
+        "dark": "#D4E1EE"
+      },
+      "textPrimary": {
+        "light": "#162234",
+        "dark": "#F0F4F8"
+      },
+      "textSecondary": {
+        "light": "#526174",
+        "dark": "#B5C4D3"
+      },
+      "textMuted": {
+        "light": "#5C6D80",
+        "dark": "#A5B6C8"
+      },
+      "outline": {
+        "light": "#E1E6ED",
+        "dark": "#2E4357"
+      },
+      "interactiveOutline": {
+        "light": "#7A899B",
+        "dark": "#8196AB"
+      },
+      "primary": {
+        "light": "#D89A15",
+        "dark": "#F2B43E"
+      },
+      "primaryGradientStart": {
+        "light": "#F4BA35",
+        "dark": "#FFD269"
+      },
+      "primaryGradientEnd": {
+        "light": "#D89A15",
+        "dark": "#E5A329"
+      },
+      "onPrimary": {
+        "light": "#18212D",
+        "dark": "#18212D"
+      },
+      "accentText": {
+        "light": "#8A5900",
+        "dark": "#FFD17A"
+      },
+      "accentSurface": {
+        "light": "#FFF3D3",
+        "dark": "#3C2D16"
+      },
+      "success": {
+        "light": "#26834D",
+        "dark": "#76D39A"
+      },
+      "successText": {
+        "light": "#17633A",
+        "dark": "#A2E8B9"
+      },
+      "successSurface": {
+        "light": "#E5F6EA",
+        "dark": "#173A2B"
+      },
+      "warning": {
+        "light": "#AD6500",
+        "dark": "#FFD17A"
+      },
+      "warningText": {
+        "light": "#794600",
+        "dark": "#FFE0A0"
+      },
+      "warningSurface": {
+        "light": "#FFF3D3",
+        "dark": "#3C2D16"
+      },
+      "error": {
+        "light": "#B42318",
+        "dark": "#FFB4AB"
+      },
+      "errorSurface": {
+        "light": "#FDE8E7",
+        "dark": "#4B2325"
+      },
+      "info": {
+        "light": "#245E9B",
+        "dark": "#A6CCFF"
+      },
+      "infoSurface": {
+        "light": "#E5F0FC",
+        "dark": "#193654"
+      },
+      "focus": {
+        "light": "#245E9B",
+        "dark": "#A6CCFF"
+      },
+      "scrim": {
+        "light": "#081523",
+        "dark": "#000000"
+      }
+    }
+  },
+  "typography": {
+    "fontFamily": "Roboto",
+    "fallback": "system",
+    "tabularNumerals": true,
+    "styles": {
+      "display": {
+        "sizeSp": 32,
+        "lineHeightSp": 38,
+        "weight": 700
+      },
+      "headline": {
+        "sizeSp": 26,
+        "lineHeightSp": 32,
+        "weight": 700
+      },
+      "titleLarge": {
+        "sizeSp": 22,
+        "lineHeightSp": 28,
+        "weight": 700
+      },
+      "titleMedium": {
+        "sizeSp": 18,
+        "lineHeightSp": 24,
+        "weight": 600
+      },
+      "titleSmall": {
+        "sizeSp": 16,
+        "lineHeightSp": 22,
+        "weight": 600
+      },
+      "bodyLarge": {
+        "sizeSp": 16,
+        "lineHeightSp": 24,
+        "weight": 400
+      },
+      "body": {
+        "sizeSp": 14,
+        "lineHeightSp": 20,
+        "weight": 400
+      },
+      "label": {
+        "sizeSp": 14,
+        "lineHeightSp": 20,
+        "weight": 600
+      },
+      "caption": {
+        "sizeSp": 12,
+        "lineHeightSp": 16,
+        "weight": 400
+      },
+      "navLabel": {
+        "sizeSp": 12,
+        "lineHeightSp": 16,
+        "weight": 500,
+        "selectedWeight": 600
+      },
+      "micro": {
+        "sizeSp": 11,
+        "lineHeightSp": 16,
+        "weight": 500
+      }
+    }
+  },
+  "spacingDp": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64
+  ],
+  "radiusDp": {
+    "small": 8,
+    "field": 12,
+    "button": 14,
+    "compactCard": 16,
+    "metricCard": 18,
+    "card": 20,
+    "heroCard": 24,
+    "sheet": 28,
+    "nav": 32,
+    "pill": "full"
+  },
+  "elevationDp": {
+    "card": 1,
+    "nav": 6,
+    "overlay": 12
+  },
+  "borderDp": {
+    "default": 1,
+    "focus": 2,
+    "focusOffset": 2
+  },
+  "layout": {
+    "referenceWidthDp": 390,
+    "referenceHeightDp": 844,
+    "gutterDp": 16,
+    "narrowGutterDp": 12,
+    "sectionGapDp": 20,
+    "cardGapDp": 12,
+    "cardPaddingDp": 16,
+    "fieldLabelGapDp": 8,
+    "touchTargetMinDp": 48,
+    "compactWidthMaxDp": 599,
+    "railBreakpointDp": 600,
+    "twoPaneBreakpointDp": 840,
+    "maxContentWidthDp": 840,
+    "maxFormWidthDp": 560,
+    "header": {
+      "homeMinHeightDp": 128,
+      "detailMinHeightDp": 56,
+      "contentOverlapDp": 12,
+      "contentCornerDp": 24,
+      "homeAvatarDp": 48
+    },
+    "nav": {
+      "heightMinDp": 68,
+      "horizontalInsetDp": 12,
+      "bottomInsetAboveSafeAreaDp": 8,
+      "innerPaddingDp": 8,
+      "slotMinHeightDp": 56,
+      "iconDp": 24,
+      "labelGapDp": 4,
+      "radiusDp": 32,
+      "indicatorMaxWidthDp": 76,
+      "indicatorHeightDp": 42,
+      "tabletRailWidthDp": 80
+    }
+  },
+  "component": {
+    "primaryButton": {
+      "minHeightDp": 52,
+      "radiusDp": 14,
+      "horizontalPaddingDp": 16,
+      "pressedScale": 0.97
+    },
+    "secondaryButton": {
+      "minHeightDp": 48,
+      "radiusDp": 12
+    },
+    "iconButton": {
+      "targetDp": 48,
+      "iconDp": 24
+    },
+    "field": {
+      "minHeightDp": 56,
+      "radiusDp": 12,
+      "horizontalPaddingDp": 16
+    },
+    "search": {
+      "minHeightDp": 52,
+      "radiusDp": 14
+    },
+    "card": {
+      "radiusDp": 20,
+      "paddingDp": 16,
+      "pressedScale": 0.985
+    },
+    "metricCard": {
+      "minHeightDp": 116,
+      "radiusDp": 18,
+      "paddingDp": 12
+    },
+    "listRow": {
+      "minHeightDp": 56,
+      "twoLineMinHeightDp": 64,
+      "paddingDp": 12,
+      "avatarDp": 40,
+      "iconDp": 20
+    },
+    "statusPill": {
+      "minVisualHeightDp": 24,
+      "horizontalPaddingDp": 8,
+      "verticalPaddingDp": 4
+    },
+    "chip": {
+      "minVisualHeightDp": 32,
+      "horizontalPaddingDp": 12,
+      "targetDp": 48
+    },
+    "segmentedControl": {
+      "minHeightDp": 48,
+      "radiusDp": 14
+    },
+    "contextSelector": {
+      "minHeightDp": 56,
+      "radiusDp": 16,
+      "avatarDp": 40
+    },
+    "attendanceRing": {
+      "diameterMinDp": 112,
+      "diameterMaxDp": 144,
+      "strokeDp": 10
+    },
+    "progressBar": {
+      "heightDp": 8
+    },
+    "table": {
+      "headerMinHeightDp": 48,
+      "rowMinHeightDp": 48
+    },
+    "attachmentRow": {
+      "minHeightDp": 64,
+      "radiusDp": 12
+    },
+    "snackbar": {
+      "minHeightDp": 48,
+      "radiusDp": 16,
+      "marginDp": 16
+    },
+    "dialog": {
+      "radiusDp": 28,
+      "paddingDp": 24,
+      "maxWidthDp": 360
+    },
+    "sheet": {
+      "topRadiusDp": 28,
+      "horizontalPaddingDp": 16,
+      "handleWidthDp": 32,
+      "handleHeightDp": 4,
+      "handleTopMarginDp": 8,
+      "maxExpandedFraction": 0.9
+    },
+    "badge": {
+      "minVisualSizeDp": 16,
+      "maxVisualSizeDp": 20,
+      "displayCap": "99+"
+    }
+  },
+  "glass": {
+    "enabledRoles": [
+      "student",
+      "parent",
+      "teacher"
+    ],
+    "sampleSensitiveContent": false,
+    "fallback": "opaque semantic surface; preserve geometry",
+    "scrimAlpha": {
+      "modal": 0.4,
+      "nonmodalSheet": 0.32
+    },
+    "highlight": {
+      "lightAlpha": 0.15,
+      "darkAlpha": 0.07,
+      "upperFraction": 0.2,
+      "strokeDp": 1
+    },
+    "pressedTintAlphaIncrease": 0.04,
+    "materials": {
+      "nav": {
+        "tint": {
+          "light": "#FFFFFF",
+          "dark": "#142435"
+        },
+        "tintAlpha": {
+          "light": 0.84,
+          "dark": 0.88
+        },
+        "backdropBlurDp": 16,
+        "stroke": {
+          "light": {
+            "color": "#FFFFFF",
+            "alpha": 0.45
+          },
+          "dark": {
+            "color": "#FFFFFF",
+            "alpha": 0.1
+          }
+        },
+        "elevationDp": 6
+      },
+      "chipSelected": {
+        "tint": {
+          "light": "#FFF3D3",
+          "dark": "#3C2D16"
+        },
+        "tintAlpha": {
+          "light": 0.9,
+          "dark": 0.92
+        },
+        "backdropBlurDp": 8,
+        "stroke": {
+          "light": {
+            "color": "accentText",
+            "alpha": 0.2
+          },
+          "dark": {
+            "color": "#FFFFFF",
+            "alpha": 0.1
+          }
+        },
+        "elevationDp": 1
+      },
+      "chipNeutral": {
+        "tint": {
+          "light": "#FFFFFF",
+          "dark": "#142435"
+        },
+        "tintAlpha": {
+          "light": 0.92,
+          "dark": 0.92
+        },
+        "backdropBlurDp": 8,
+        "stroke": {
+          "light": {
+            "color": "outline",
+            "alpha": 0.7
+          },
+          "dark": {
+            "color": "#FFFFFF",
+            "alpha": 0.1
+          }
+        },
+        "elevationDp": 1
+      },
+      "sheet": {
+        "tint": {
+          "light": "#FFFFFF",
+          "dark": "#142435"
+        },
+        "tintAlpha": {
+          "light": 0.94,
+          "dark": 0.94
+        },
+        "backdropBlurDp": 20,
+        "stroke": {
+          "light": {
+            "color": "#FFFFFF",
+            "alpha": 0.35
+          },
+          "dark": {
+            "color": "#FFFFFF",
+            "alpha": 0.1
+          }
+        },
+        "elevationDp": 12
+      },
+      "menu": {
+        "tint": {
+          "light": "#FFFFFF",
+          "dark": "#20364A"
+        },
+        "tintAlpha": {
+          "light": 0.96,
+          "dark": 0.96
+        },
+        "backdropBlurDp": 12,
+        "stroke": {
+          "light": {
+            "color": "outline",
+            "alpha": 0.7
+          },
+          "dark": {
+            "color": "outline",
+            "alpha": 0.7
+          }
+        },
+        "elevationDp": 6
+      },
+      "opaqueCard": {
+        "tint": {
+          "light": "#FFFFFF",
+          "dark": "#142435"
+        },
+        "tintAlpha": {
+          "light": 1,
+          "dark": 1
+        },
+        "backdropBlurDp": 0,
+        "stroke": {
+          "light": {
+            "color": "outline",
+            "alpha": 1
+          },
+          "dark": {
+            "color": "outline",
+            "alpha": 1
+          }
+        },
+        "elevationDp": 1
+      }
+    }
+  },
+  "motion": {
+    "timings": {
+      "quick": {
+        "type": "tween",
+        "durationMs": 120,
+        "cubicBezier": [
+          0.2,
+          0,
+          0,
+          1
+        ]
+      },
+      "micro": {
+        "type": "tween",
+        "durationMs": 160,
+        "cubicBezier": [
+          0.2,
+          0,
+          0,
+          1
+        ]
+      },
+      "standard": {
+        "type": "tween",
+        "durationMs": 280,
+        "cubicBezier": [
+          0.2,
+          0,
+          0,
+          1
+        ]
+      },
+      "enter": {
+        "type": "tween",
+        "durationMs": 320,
+        "cubicBezier": [
+          0.16,
+          1,
+          0.3,
+          1
+        ]
+      },
+      "exit": {
+        "type": "tween",
+        "durationMs": 240,
+        "cubicBezier": [
+          0.4,
+          0,
+          1,
+          1
+        ]
+      },
+      "ring": {
+        "type": "tween",
+        "durationMs": 520,
+        "cubicBezier": [
+          0.2,
+          0,
+          0,
+          1
+        ]
+      },
+      "springPress": {
+        "type": "spring",
+        "dampingRatio": 0.78,
+        "stiffness": 650
+      },
+      "springSelection": {
+        "type": "spring",
+        "dampingRatio": 0.82,
+        "stiffness": 420
+      },
+      "springCard": {
+        "type": "spring",
+        "dampingRatio": 0.78,
+        "stiffness": 280
+      },
+      "springSheet": {
+        "type": "spring",
+        "dampingRatio": 0.86,
+        "stiffness": 340
+      },
+      "springNoOvershoot": {
+        "type": "spring",
+        "dampingRatio": 1,
+        "stiffness": 500
+      },
+      "reducedFade": {
+        "type": "tween",
+        "durationMs": 100,
+        "cubicBezier": [
+          0,
+          0,
+          1,
+          1
+        ]
+      }
+    },
+    "maxVisualOvershootFraction": 0.03,
+    "pressScale": 0.97,
+    "cardPressScale": 0.985,
+    "navSelectedIconPeakScale": 1.04,
+    "entryTranslationDp": 16,
+    "detailTranslationDp": 12,
+    "sheetOverscrollMaxDp": 24,
+    "sheetDismissDistanceFraction": 0.3,
+    "sheetDismissVelocityDpPerSec": 1000,
+    "pullRefreshThresholdDp": 64,
+    "skeletonSweepMs": 1200,
+    "reducedMotion": "instant or <=100ms fade; disable spring/displacement, moving shimmer and blur animation",
+    "performanceTargets": {
+      "baselineHz": 60,
+      "baselineFrameBudgetMs": 16.7,
+      "localFeedbackP95Ms": 100
+    }
+  },
+  "navigation": {
+    "student": [
+      "Home",
+      "Academics",
+      "Fees",
+      "More"
+    ],
+    "parent": [
+      "Home",
+      "Academics",
+      "Fees",
+      "More"
+    ],
+    "teacher": [
+      "Home",
+      "Classes",
+      "Tasks",
+      "More"
+    ]
+  },
+  "accessibility": {
+    "normalTextContrastMin": 4.5,
+    "largeTextContrastMin": 3,
+    "meaningfulBoundaryContrastMin": 3,
+    "minTouchTargetDp": 48,
+    "themeOptions": [
+      "System",
+      "Light",
+      "Dark"
+    ],
+    "effectsOptions": [
+      "Auto",
+      "Reduced"
+    ],
+    "noColorOnlyStatus": true,
+    "respectSystemFontScale": true,
+    "respectReducedMotion": true
+  },
+  "notes": [
+    "PRD governs workflow and authorization; tokens govern presentation.",
+    "Do not infer live Android API availability from a blur target.",
+    "Springs are starting values; actual settling depends on displacement and velocity.",
+    "Use approved production identity assets; no sample mockup data."
+  ]
+}

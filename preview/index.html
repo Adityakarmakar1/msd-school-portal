@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSD Public School Portal — Visual Preview</title>
+<style>
+  :root{
+    --bg:#F5F7FA; --surface:#ffffff; --header:#102A42; --headerDeep:#0B1F33;
+    --text:#162234; --secondary:#526174; --outline:#E1E6ED;
+    --gold:#D89A15; --gold1:#F4BA35; --onPrimary:#18212D;
+    --accentText:#8A5900; --accentSurface:#FFF3D3; --success:#26834D;
+    --spring:cubic-bezier(.34,1.56,.64,1);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(244,186,53,.18), transparent 60%),
+      radial-gradient(800px 600px at -10% 110%, rgba(16,42,66,.14), transparent 60%),
+      var(--bg);
+    color:var(--text); min-height:100vh;
+  }
+  button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+  button:active{transform:scale(.965)}
+  button{transition:transform .28s var(--spring), box-shadow .25s ease, background .25s ease, opacity .2s ease}
+  :focus-visible{outline:3px solid rgba(216,154,21,.65);outline-offset:2px;border-radius:10px}
+
+  .topbar{
+    max-width:1180px;margin:0 auto;padding:22px 22px 6px;
+    display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;
+  }
+  .brand{display:flex;gap:13px;align-items:center;min-width:0}
+  .brand .tile{background:#fff;border:1px solid var(--outline);border-radius:14px;padding:5px;width:52px;height:52px;display:grid;place-items:center;flex:0 0 auto}
+  .brand .tile img{max-width:100%;max-height:100%;display:block}
+  .brand h1{font-size:19px;margin:0;letter-spacing:-.02em}
+  .brand p{margin:2px 0 0;color:var(--secondary);font-size:13px}
+  .preview-label{
+    background:var(--header);color:#fff;border-radius:999px;padding:9px 15px;
+    font-size:13px;font-weight:650;display:inline-flex;gap:8px;align-items:center;
+    box-shadow:0 10px 24px rgba(16,42,66,.22);
+  }
+  .preview-label .dot{width:8px;height:8px;border-radius:50%;background:var(--gold1);flex:0 0 auto}
+
+  .layout{
+    max-width:1180px;margin:0 auto;padding:18px 22px 44px;
+    display:grid;grid-template-columns:minmax(290px,400px) 1fr;gap:34px;align-items:start;
+  }
+
+  /* ---------- Side panel ---------- */
+  .panel{display:flex;flex-direction:column;gap:16px}
+  .card{background:var(--surface);border:1px solid var(--outline);border-radius:20px;padding:20px;box-shadow:0 14px 34px rgba(22,34,52,.06)}
+  .card h2{margin:0 0 6px;font-size:16px;letter-spacing:-.01em}
+  .card h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--accentText)}
+  .card p,.card li{font-size:14px;line-height:1.55;color:var(--secondary)}
+  .card p{margin:0}
+  .card ol,.card ul{margin:6px 0 0;padding-left:19px}
+  .card li{margin:5px 0}
+  .card li b,.card p b{color:var(--text)}
+  .presenter{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+  .presenter button,.ghost-btn{
+    border:1.5px solid var(--outline);background:var(--surface);border-radius:999px;
+    padding:9px 15px;font-size:13.5px;font-weight:650;color:var(--text);
+  }
+  .presenter button:hover,.ghost-btn:hover{border-color:var(--gold);box-shadow:0 8px 18px rgba(216,154,21,.18)}
+  .presenter button.active{background:linear-gradient(135deg,var(--gold1),var(--gold));color:var(--onPrimary);border-color:transparent}
+  .row-btns{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+  .badge-demo{
+    display:inline-block;background:linear-gradient(135deg,var(--gold1),var(--gold));color:var(--onPrimary);
+    font-size:11px;font-weight:800;letter-spacing:.14em;padding:4px 10px;border-radius:999px;vertical-align:2px;
+  }
+  .disabled-list li::marker{color:var(--gold)}
+  .fineprint{font-size:12.5px;color:var(--secondary);line-height:1.55;padding:0 4px}
+
+  /* ---------- Phone ---------- */
+  .stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .phone{
+    /* phone-local tokens (dark mode overrides these) */
+    --p-bg:#F5F7FA; --p-surface:#ffffff; --p-text:#162234; --p-secondary:#526174;
+    --p-outline:#E1E6ED; --p-accentSurface:#FFF3D3; --p-accentText:#8A5900;
+    --p-sheet:#ffffff; --p-glass:rgba(255,255,255,.82); --p-input:#ffffff;
+    width:min(390px,94vw);
+    height:min(844px, calc(94vw * 844 / 390), calc(100vh - 40px));
+    min-height:600px;
+    background:var(--p-bg);color:var(--p-text);
+    border-radius:46px;position:relative;overflow:hidden;flex:0 0 auto;
+    border:10px solid #0d1622;
+    box-shadow:0 34px 70px rgba(11,31,51,.35), 0 8px 22px rgba(11,31,51,.22), inset 0 0 0 1px rgba(255,255,255,.08);
+    transition:background .35s ease,color .35s ease;
+  }
+  .phone.dark{
+    --p-bg:#0E1622; --p-surface:#182434; --p-text:#EDF2F8; --p-secondary:#A7B4C4;
+    --p-outline:#2A3A4E; --p-accentSurface:#3A2E10; --p-accentText:#F4BA35;
+    --p-sheet:#131F2E; --p-glass:rgba(24,36,52,.85); --p-input:#131F2E;
+  }
+  .notch{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:104px;height:24px;background:#0d1622;border-radius:999px;z-index:60;pointer-events:none}
+  .statusbar{
+    position:absolute;top:0;left:0;right:0;height:44px;z-index:55;pointer-events:none;
+    display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 5px;
+    font-size:12.5px;font-weight:650;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.25);
+  }
+  .statusbar .sicons{display:flex;gap:5px;align-items:center}
+  .screen{position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden}
+  .screen.on{display:flex;animation:screenIn .45s var(--spring)}
+  @keyframes screenIn{from{opacity:0;transform:translateY(14px) scale(.992)}to{opacity:1;transform:none}}
+  .scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .scroll::-webkit-scrollbar{display:none}
+
+  /* Splash */
+  #scr-splash{background:linear-gradient(170deg,var(--header) 0%,var(--headerDeep) 78%);color:#fff;align-items:center;text-align:center}
+  .splash-inner{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:70px 34px 30px;width:100%}
+  .logo-tile{background:#ffffff;border-radius:30px;padding:20px;width:172px;height:172px;display:grid;place-items:center;box-shadow:0 24px 50px rgba(0,0,0,.35)}
+  .logo-tile img{max-width:100%;max-height:100%;display:block}
+  .splash-inner h2{margin:30px 0 4px;font-size:29px;letter-spacing:-.02em}
+  .splash-inner .place{margin:0;color:#B9C9DA;font-size:15px}
+  .splash-inner .badge-demo{margin-top:18px;font-size:12px;padding:6px 14px}
+  .splash-foot{padding:0 30px 40px;width:100%}
+  .gold-btn{
+    width:100%;padding:16px;border-radius:16px;font-size:16px;font-weight:750;color:var(--onPrimary);
+    background:linear-gradient(135deg,var(--gold1),var(--gold));
+    box-shadow:0 14px 28px rgba(216,154,21,.38);
+  }
+  .gold-btn:hover{box-shadow:0 18px 34px rgba(216,154,21,.48)}
+  .splash-foot p{color:#8FA5BC;font-size:12.5px;margin:14px 0 0;line-height:1.5}
+
+  /* Auth / role shared */
+  .auth-head{background:linear-gradient(165deg,var(--header),var(--headerDeep));color:#fff;padding:74px 26px 54px}
+  .auth-head .mini-tile{background:#fff;border-radius:16px;width:62px;height:62px;padding:7px;display:grid;place-items:center;margin-bottom:16px}
+  .auth-head .mini-tile img{max-width:100%;max-height:100%;display:block}
+  .auth-head h2{margin:0;font-size:25px;letter-spacing:-.02em}
+  .auth-head p{margin:6px 0 0;color:#B9C9DA;font-size:14px;line-height:1.5}
+  .sheet{
+    background:var(--p-sheet);border-radius:28px 28px 0 0;margin-top:-28px;position:relative;z-index:2;
+    padding:26px 24px 34px;flex:1;transition:background .35s ease;
+  }
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:13px;font-weight:700;margin-bottom:7px}
+  .field input{
+    width:100%;padding:15px 16px;border-radius:14px;border:1.5px solid var(--p-outline);
+    background:var(--p-input);color:var(--p-text);font:inherit;font-size:15px;outline:none;
+    transition:border-color .2s ease, box-shadow .2s ease;
+  }
+  .field input:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(244,186,53,.22)}
+  .demo-note{
+    background:var(--p-accentSurface);color:var(--p-accentText);border-radius:14px;
+    padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:20px;font-weight:600;
+  }
+  .link-row{display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:13.5px}
+  .link-row button{color:var(--p-accentText);font-weight:700;padding:6px 2px}
+  .link-row span{color:var(--p-secondary)}
+
+  .role-card{
+    width:100%;text-align:left;display:flex;gap:15px;align-items:center;
+    background:var(--p-surface);border:1.5px solid var(--p-outline);border-radius:20px;
+    padding:18px;margin-bottom:14px;color:var(--p-text);
+    box-shadow:0 10px 24px rgba(22,34,52,.05);
+  }
+  .role-card:hover{border-color:var(--gold);box-shadow:0 14px 30px rgba(216,154,21,.18)}
+  .role-card h3{margin:0;font-size:16.5px}
+  .role-card p{margin:3px 0 0;font-size:13px;color:var(--p-secondary);line-height:1.45}
+  .role-card .chev{margin-left:auto;color:var(--gold);flex:0 0 auto}
+  .icon-chip{
+    width:50px;height:50px;border-radius:16px;flex:0 0 auto;display:grid;place-items:center;
+    background:var(--p-accentSurface);color:var(--gold);
+  }
+  .icon-chip svg{width:26px;height:26px}
+
+  /* Dashboard */
+  .dash-head{background:linear-gradient(165deg,var(--header),var(--headerDeep));color:#fff;padding:66px 22px 58px;position:relative}
+  .dash-top{display:flex;align-items:center;gap:12px}
+  .avatar{
+    width:50px;height:50px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--gold1),var(--gold));color:var(--onPrimary);
+    font-weight:800;font-size:16px;border:2px solid rgba(255,255,255,.55);
+  }
+  .dash-top .who{min-width:0;flex:1}
+  .dash-top .hello{font-size:12.5px;color:#B9C9DA;margin:0}
+  .dash-top h2{margin:1px 0 0;font-size:19px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dash-top .sub{margin:2px 0 0;font-size:12.5px;color:#B9C9DA}
+  .head-actions{display:flex;gap:8px;flex:0 0 auto}
+  .head-actions button{
+    width:40px;height:40px;border-radius:13px;display:grid;place-items:center;color:#fff;
+    background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.18);position:relative;
+  }
+  .head-actions svg{width:20px;height:20px}
+  .head-actions .ping{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--gold1);border:1.5px solid var(--header)}
+  .dash-sheet{padding:22px 20px 118px}
+  .section-title{font-size:15.5px;font-weight:750;margin:24px 2px 12px;letter-spacing:-.01em;display:flex;justify-content:space-between;align-items:baseline}
+  .section-title:first-child{margin-top:2px}
+  .section-title small{font-size:12px;color:var(--p-accentText);font-weight:700}
+
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+  .metric{
+    background:var(--p-surface);border:1px solid var(--p-outline);border-radius:20px;padding:16px;
+    text-align:left;color:var(--p-text);box-shadow:0 10px 24px rgba(22,34,52,.05);width:100%;
+  }
+  .metric:hover{border-color:rgba(216,154,21,.6)}
+  .metric .icon-chip{width:42px;height:42px;border-radius:13px;margin-bottom:11px}
+  .metric .icon-chip svg{width:22px;height:22px}
+  .metric .val{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+  .metric .lab{font-size:12.5px;color:var(--p-secondary);margin-top:2px;font-weight:600}
+  .metric .hint{font-size:11.5px;color:var(--p-accentText);margin-top:5px;font-weight:650}
+
+  .info-card{background:var(--p-surface);border:1px solid var(--p-outline);border-radius:20px;padding:18px;box-shadow:0 10px 24px rgba(22,34,52,.05)}
+  .info-card + .info-card{margin-top:13px}
+  .bar{height:10px;border-radius:999px;background:var(--p-outline);overflow:hidden;margin:12px 0 10px}
+  .bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--success),#3FA866);transition:width .7s var(--spring)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--p-secondary);font-weight:600}
+  .legend b{color:var(--p-text)}
+  .dotp{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+  .next-lesson{
+    background:linear-gradient(140deg,var(--header),var(--headerDeep));color:#fff;border-radius:20px;padding:19px;
+    box-shadow:0 16px 32px rgba(16,42,66,.28);position:relative;overflow:hidden;
+  }
+  .next-lesson::after{content:"";position:absolute;right:-44px;top:-44px;width:150px;height:150px;border-radius:50%;background:rgba(244,186,53,.2)}
+  .next-lesson .tag{font-size:11px;font-weight:800;letter-spacing:.13em;color:var(--gold1);text-transform:uppercase}
+  .next-lesson h3{margin:7px 0 4px;font-size:19px;position:relative;z-index:1}
+  .next-lesson p{margin:0;color:#B9C9DA;font-size:13.5px;position:relative;z-index:1;line-height:1.5}
+
+  .list-row{
+    width:100%;display:flex;gap:13px;align-items:center;text-align:left;color:var(--p-text);
+    background:var(--p-surface);border:1px solid var(--p-outline);border-radius:20px;padding:15px 16px;margin-bottom:11px;
+    box-shadow:0 8px 20px rgba(22,34,52,.04);
+  }
+  .list-row:hover{border-color:rgba(216,154,21,.6)}
+  .list-row .icon-chip{width:44px;height:44px;border-radius:14px}
+  .list-row .icon-chip svg{width:23px;height:23px}
+  .list-row .grow{flex:1;min-width:0}
+  .list-row h4{margin:0;font-size:14.5px}
+  .list-row p{margin:2px 0 0;font-size:12.5px;color:var(--p-secondary);line-height:1.45}
+  .pill{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;background:var(--p-accentSurface);color:var(--p-accentText);flex:0 0 auto;letter-spacing:.02em}
+  .pill.green{background:rgba(38,131,77,.13);color:var(--success)}
+  .pill.grey{background:var(--p-bg);color:var(--p-secondary);border:1px solid var(--p-outline)}
+  .amount{font-weight:800;font-size:15px;flex:0 0 auto}
+  .readonly-note{
+    display:flex;gap:10px;align-items:flex-start;background:var(--p-accentSurface);color:var(--p-accentText);
+    border-radius:16px;padding:13px 15px;font-size:13px;line-height:1.55;font-weight:600;margin-top:4px;
+  }
+  .readonly-note svg{width:19px;height:19px;flex:0 0 auto;margin-top:1px}
+
+  .child-switch{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:16px}
+  .child-btn{
+    border:1.5px solid var(--p-outline);background:var(--p-surface);border-radius:18px;padding:13px 14px;
+    text-align:left;color:var(--p-text);display:flex;gap:10px;align-items:center;
+  }
+  .child-btn .avatar{width:38px;height:38px;font-size:13px;border:0}
+  .child-btn h4{margin:0;font-size:13.5px;line-height:1.25}
+  .child-btn p{margin:1px 0 0;font-size:11.5px;color:var(--p-secondary)}
+  .child-btn.active{border-color:var(--gold);background:var(--p-accentSurface);box-shadow:0 10px 22px rgba(216,154,21,.2)}
+
+  .tab-head{padding:66px 22px 52px}
+  .tab-head h2{margin:0;font-size:24px;letter-spacing:-.02em}
+  .tab-head p{margin:5px 0 0;color:#B9C9DA;font-size:13.5px}
+
+  /* Floating glass bottom nav */
+  .bottom-nav{
+    position:absolute;left:16px;right:16px;bottom:16px;z-index:40;
+    display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;
+    background:var(--p-glass);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);
+    border:1px solid var(--p-outline);border-radius:26px;padding:8px;
+    box-shadow:0 20px 40px rgba(11,31,51,.24);
+  }
+  .bottom-nav button{
+    display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:19px;
+    font-size:11px;font-weight:700;color:var(--p-secondary);
+  }
+  .bottom-nav button svg{width:22px;height:22px}
+  .bottom-nav button.active{background:linear-gradient(135deg,var(--gold1),var(--gold));color:var(--onPrimary);box-shadow:0 10px 20px rgba(216,154,21,.35)}
+
+  .toast{
+    position:absolute;left:50%;bottom:104px;transform:translate(-50%,16px);z-index:70;
+    background:var(--headerDeep);color:#fff;font-size:13px;font-weight:650;border-radius:999px;
+    padding:11px 18px;opacity:0;pointer-events:none;transition:all .4s var(--spring);
+    box-shadow:0 16px 34px rgba(0,0,0,.3);max-width:86%;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .stage-caption{font-size:13px;color:var(--secondary);text-align:center;max-width:390px;line-height:1.55;margin:0}
+
+  @media (max-width:880px){
+    .layout{grid-template-columns:1fr;gap:24px}
+    .stage{order:-1}
+    .phone{height:min(844px, calc(94vw * 844 / 390));min-height:560px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001s !important;transition-duration:.001s !important}
+    button:active{transform:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="tile"><img src="assets/school-logo.webp" alt="MSD Public School logo"></div>
+    <div>
+      <h1>MSD Public School Portal</h1>
+      <p>Sidki, Saharanpur · Android demo slice</p>
+    </div>
+  </div>
+  <div class="preview-label"><span class="dot"></span>Visual preview of the Android demo — synthetic data, not the live app</div>
+</header>
+
+<main class="layout">
+  <!-- Side panel -->
+  <aside class="panel" aria-label="About this preview">
+    <section class="card">
+      <h3>Presenter controls</h3>
+      <h2>Jump straight to a role</h2>
+      <p>Use the phone for the full flow, or jump in here while presenting. Role switching also works inside the phone (More tab).</p>
+      <div class="presenter" role="group" aria-label="Jump to role dashboard">
+        <button type="button" data-jump="student">Student</button>
+        <button type="button" data-jump="parent">Parent</button>
+        <button type="button" data-jump="teacher">Teacher</button>
+      </div>
+      <div class="row-btns">
+        <button type="button" class="ghost-btn" id="btn-restart">Restart flow (Splash)</button>
+        <button type="button" class="ghost-btn" id="btn-dark" aria-pressed="false">Phone dark mode: Off</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Demo flow</h3>
+      <h2>What to tap, in order</h2>
+      <ol>
+        <li><b>Splash</b> — navy screen, school logo in its white tile, gold <span class="badge-demo">DEMO</span> badge. Tap <b>Get started</b>.</li>
+        <li><b>Sign in</b> — any ID and password work in the demo. Tap <b>Login</b>.</li>
+        <li><b>Choose a role</b> — Student, Parent or Teacher.</li>
+        <li><b>Dashboard</b> — floating glass bottom nav. Try every tab; on Parent, switch between the two children and watch every number update.</li>
+        <li><b>More tab</b> — switch role or sign out back to the start.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h3>Honest scope</h3>
+      <h2>Synthetic &amp; disabled in this slice</h2>
+      <ul class="disabled-list">
+        <li><b>All people and numbers are fictional</b> — invented names, admission IDs (DEMO-…), attendance, fees, homework and results. No real student data.</li>
+        <li><b>No backend, no real authentication</b> — sign-in accepts anything; nothing is sent or stored anywhere.</li>
+        <li><b>No payments</b> — fees are read-only information only. There is deliberately no way to pay in the demo.</li>
+        <li><b>No notifications, messaging or uploads</b> — those actions show a “disabled in demo” note instead of pretending to work.</li>
+        <li>This page is a <b>visual preview</b> of the Android demo slice — the real deliverable is the Android app; this page makes no network requests.</li>
+      </ul>
+    </section>
+
+    <p class="fineprint">The school logo is shown unmodified inside a white rounded tile, exactly as in the app. Colours and layout mirror the Android demo tokens (navy #102A42, gold #D89A15, background #F5F7FA).</p>
+  </aside>
+
+  <!-- Phone -->
+  <section class="stage" aria-label="Interactive phone preview">
+    <div class="phone" id="phone">
+      <div class="notch" aria-hidden="true"></div>
+      <div class="statusbar" aria-hidden="true">
+        <span>9:41</span>
+        <span class="sicons">
+          <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13" y="0" width="3" height="11" rx="1" opacity=".45"/></svg>
+          <svg width="24" height="11" viewBox="0 0 25 12" fill="none"><rect x=".5" y=".5" width="20" height="11" rx="3.5" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="14" height="8" rx="2" fill="currentColor"/><path d="M23 4v4a2.2 2.2 0 0 0 0-4Z" fill="currentColor" opacity=".5"/></svg>
+        </span>
+      </div>
+
+      <!-- SPLASH -->
+      <div class="screen on" id="scr-splash">
+        <div class="splash-inner">
+          <div class="logo-tile"><img src="assets/school-logo.webp" alt="MSD Public School logo"></div>
+          <h2>MSD Public School</h2>
+          <p class="place">Sidki, Saharanpur</p>
+          <span class="badge-demo">DEMO</span>
+        </div>
+        <div class="splash-foot">
+          <button type="button" class="gold-btn" id="btn-start">Get started</button>
+          <p>Demo slice with synthetic data.<br>No real accounts, fees or records.</p>
+        </div>
+      </div>
+
+      <!-- SIGN IN -->
+      <div class="screen" id="scr-signin">
+        <div class="scroll">
+          <div class="auth-head">
+            <div class="mini-tile"><img src="assets/school-logo.webp" alt="MSD Public School logo"></div>
+            <h2>Welcome back</h2>
+            <p>Sign in to the MSD Public School portal.</p>
+          </div>
+          <div class="sheet">
+            <form id="signin-form" autocomplete="off">
+              <div class="field">
+                <label for="f-id">Admission ID / Mobile / Email</label>
+                <input id="f-id" type="text" placeholder="e.g. DEMO-1042" value="DEMO-1042">
+              </div>
+              <div class="field">
+                <label for="f-pass">Password</label>
+                <input id="f-pass" type="password" placeholder="Your password" value="demo-password">
+              </div>
+              <div class="demo-note">Demo sign-in: any ID and password work. Nothing is checked, sent or stored.</div>
+              <button type="submit" class="gold-btn">Login</button>
+            </form>
+            <div class="link-row">
+              <span>Forgot password?</span>
+              <button type="button" data-toast="Password reset is disabled in the demo.">Reset in demo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROLE SELECTION -->
+      <div class="screen" id="scr-role">
+        <div class="scroll">
+          <div class="auth-head">
+            <h2>Who is signing in?</h2>
+            <p>Choose a role to see its dashboard. You can switch roles later from the More tab.</p>
+          </div>
+          <div class="sheet">
+            <button type="button" class="role-card" data-role="student">
+              <span class="icon-chip" data-icon="book"></span>
+              <span><h3>Student</h3><p>Attendance, homework, results and fees for one student.</p></span>
+              <span class="chev" data-icon="chev"></span>
+            </button>
+            <button type="button" class="role-card" data-role="parent">
+              <span class="icon-chip" data-icon="users"></span>
+              <span><h3>Parent</h3><p>Follow each child — switch between siblings in one tap.</p></span>
+              <span class="chev" data-icon="chev"></span>
+            </button>
+            <button type="button" class="role-card" data-role="teacher">
+              <span class="icon-chip" data-icon="board"></span>
+              <span><h3>Teacher</h3><p>Assigned classes, attendance to mark and grading queue.</p></span>
+              <span class="chev" data-icon="chev"></span>
+            </button>
+            <div class="link-row">
+              <span>Signed in as demo user</span>
+              <button type="button" id="btn-role-back">Back to sign in</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DASHBOARD -->
+      <div class="screen" id="scr-dash">
+        <div class="scroll" id="dash-scroll">
+          <div id="dash-content"></div>
+        </div>
+        <nav class="bottom-nav" id="bottom-nav" aria-label="Dashboard tabs"></nav>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <p class="stage-caption">Interactive preview at phone size (390 × 844). Everything on the phone is tappable — tabs, child switcher, role switching and dark mode all work with synthetic data.</p>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ---------- Icons: gold outline-style inline SVG (no emoji) ---------- */
+var ICONS = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>',
+  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14Z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>',
+  wallet:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2"/><path d="M3 7v11a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-3Z"/><circle cx="16.5" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
+  users:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><circle cx="17.5" cy="9.5" r="2.6"/><path d="M16.5 15.2c2.4.3 4.3 1.9 5 4.3"/></svg>',
+  board:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v3M8 21l4-2 4 2"/><path d="M7 12l3-3 2.5 2.5L16 8"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  award:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="m8.8 13.5-1.8 7 5-2.8 5 2.8-1.8-7"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>',
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></svg>',
+  chev:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
+  swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M13.5 3.5 17 7l-3.5 3.5"/><path d="M20 17H7M10.5 13.5 7 17l3.5 3.5"/></svg>',
+  out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>',
+  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8L19 7.5V21a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 21V2.5Z"/><path d="M14 2.5v5h5M9 13h6M9 17h6"/></svg>'
+};
+function icon(name){ return ICONS[name] || ""; }
+document.querySelectorAll("[data-icon]").forEach(function(el){ el.innerHTML = icon(el.getAttribute("data-icon")); });
+
+/* ---------- Synthetic demo data (fictional) ---------- */
+var CHILDREN = {
+  kabir:{
+    key:"kabir", name:"Kabir Malhotra", first:"Kabir", initials:"KM",
+    cls:"Class VIII-A", adm:"Adm. DEMO-1042",
+    attPct:96, present:24, absent:1, leave:0, totalDays:25,
+    feesDue:20100, feesNote:"Term 2 · due 15 Jan (demo date)",
+    feeRows:[["Tuition fee — Term 2",14500],["Transport — Term 2",3600],["Examination fee",2000]],
+    homeworkPending:3,
+    homework:[
+      ["Mathematics","Exercise 7.4, Q1–Q8 · due tomorrow","Pending"],
+      ["Science","Diagram: human digestive system · due Fri","Pending"],
+      ["English","Essay: My favourite festival (200 words)","Pending"],
+      ["Hindi","Path 9 — prashn-uttar","Done"]
+    ],
+    result:"89.6%", grade:"Grade A",
+    subjects:[["Mathematics","92 / 100"],["Science","88 / 100"],["English","90 / 100"],["Hindi","86 / 100"],["Social Science","89 / 100"]]
+  },
+  ira:{
+    key:"ira", name:"Ira Malhotra", first:"Ira", initials:"IM",
+    cls:"Class V-B", adm:"Adm. DEMO-1187",
+    attPct:88, present:22, absent:2, leave:1, totalDays:25,
+    feesDue:17800, feesNote:"Term 2 · due 15 Jan (demo date)",
+    feeRows:[["Tuition fee — Term 2",12200],["Transport — Term 2",3600],["Examination fee",2000]],
+    homeworkPending:2,
+    homework:[
+      ["Mathematics","Tables 12–15 revision · due tomorrow","Pending"],
+      ["English","Reading: Chapter 6, pages 41–44","Pending"],
+      ["EVS","Draw and label parts of a plant","Done"]
+    ],
+    result:"91.2%", grade:"Grade A",
+    subjects:[["Mathematics","94 / 100"],["English","91 / 100"],["Hindi","89 / 100"],["EVS","92 / 100"],["Computer","90 / 100"]]
+  }
+};
+var TEACHER = {
+  name:"Ms Sana Qureshi", initials:"SQ", subject:"Mathematics",
+  classes:[["VIII-A",38,"Room 12"],["VIII-B",36,"Room 14"],["IX-A",40,"Room 9"]],
+  nextLesson:"VIII-A · Mathematics", nextWhen:"Today, Period 3 · 10:40 AM · Room 12 (demo timetable)",
+  attendancePending:2, grading:14
+};
+var NOTICES = [
+  ["Annual sports day practice","From Monday, last two periods. House T-shirts required.","Notice"],
+  ["Parent–teacher meeting","Saturday 10 AM onwards, main hall. (Demo notice)","Event"],
+  ["Library week","Book fair in the library, 9 AM – 3 PM.","Notice"]
+];
+
+var state = { screen:"splash", role:null, child:"kabir", tab:"home", dark:false };
+var phone = document.getElementById("phone");
+var toastEl = document.getElementById("toast");
+var toastTimer = null;
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 2600);
+}
+function rs(n){ return "₹" + n.toLocaleString("en-IN"); }
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+function showScreen(name){
+  state.screen = name;
+  ["splash","signin","role","dash"].forEach(function(s){
+    document.getElementById("scr-" + s).classList.toggle("on", s === name);
+  });
+  document.querySelectorAll("[data-jump]").forEach(function(b){
+    b.classList.toggle("active", name === "dash" && b.getAttribute("data-jump") === state.role);
+  });
+}
+
+/* ---------- Dashboard rendering ---------- */
+var TABS = {
+  student:[["home","Home","home"],["academics","Academics","book"],["fees","Fees","wallet"],["more","More","grid"]],
+  parent: [["home","Home","home"],["academics","Academics","book"],["fees","Fees","wallet"],["more","More","grid"]],
+  teacher:[["home","Home","home"],["classes","Classes","users"],["tasks","Tasks","check"],["more","More","grid"]]
+};
+
+function headHTML(hello, name, sub, initials){
+  return '<div class="dash-head"><div class="dash-top">'
+    + '<div class="avatar" aria-hidden="true">' + esc(initials) + '</div>'
+    + '<div class="who"><p class="hello">' + esc(hello) + '</p><h2>' + esc(name) + '</h2><p class="sub">' + esc(sub) + '</p></div>'
+    + '<div class="head-actions">'
+    +   '<button type="button" data-action="dark" aria-label="Toggle phone dark mode">' + icon("moon") + '</button>'
+    +   '<button type="button" data-action="bell" aria-label="Notifications (disabled in demo)">' + icon("bell") + '<span class="ping"></span></button>'
+    + '</div></div></div>';
+}
+function metric(iconName, value, label, hint, tab){
+  return '<button type="button" class="metric" data-goto="' + tab + '">'
+    + '<span class="icon-chip">' + icon(iconName) + '</span>'
+    + '<div class="val">' + esc(value) + '</div><div class="lab">' + esc(label) + '</div>'
+    + (hint ? '<div class="hint">' + esc(hint) + '</div>' : '')
+    + '</button>';
+}
+function row(iconName, title, sub, right){
+  return '<button type="button" class="list-row" data-action="row">'
+    + '<span class="icon-chip">' + icon(iconName) + '</span>'
+    + '<span class="grow"><h4>' + esc(title) + '</h4><p>' + esc(sub) + '</p></span>'
+    + (right || '') + '</button>';
+}
+function attendanceCard(c){
+  return '<div class="info-card">'
+    + '<div style="display:flex;justify-content:space-between;align-items:baseline">'
+    + '<b style="font-size:14.5px">Attendance this month</b><b style="font-size:17px;color:var(--success)">' + c.attPct + '%</b></div>'
+    + '<div class="bar" role="img" aria-label="Attendance ' + c.attPct + ' percent"><i style="width:' + c.attPct + '%"></i></div>'
+    + '<div class="legend">'
+    + '<span><span class="dotp" style="background:var(--success)"></span>Present <b>' + c.present + '</b></span>'
+    + '<span><span class="dotp" style="background:#C64545"></span>Absent <b>' + c.absent + '</b></span>'
+    + '<span><span class="dotp" style="background:var(--gold)"></span>Leave <b>' + c.leave + '</b></span>'
+    + '<span>of <b>' + c.totalDays + '</b> school days</span>'
+    + '</div></div>';
+}
+function noticesHTML(){
+  return '<div class="section-title">School notices <small>Demo</small></div>'
+    + NOTICES.map(function(n){ return row("bell", n[0], n[1], '<span class="pill grey">' + esc(n[2]) + '</span>'); }).join("");
+}
+function childSwitcherHTML(){
+  return '<div class="child-switch" role="group" aria-label="Choose child">'
+    + Object.keys(CHILDREN).map(function(k){
+        var c = CHILDREN[k];
+        return '<button type="button" class="child-btn' + (state.child === k ? ' active' : '') + '" data-child="' + k + '" aria-pressed="' + (state.child === k) + '">'
+          + '<span class="avatar">' + c.initials + '</span>'
+          + '<span><h4>' + esc(c.name) + '</h4><p>' + esc(c.cls) + '</p></span></button>';
+      }).join("")
+    + '</div>';
+}
+
+function studentHome(c, isParent){
+  var html = "";
+  if (isParent) html += childSwitcherHTML();
+  html += '<div class="metrics">'
+    + metric("cal", c.attPct + "%", "Attendance", c.present + " present · " + c.absent + " absent", "academics")
+    + metric("wallet", rs(c.feesDue), "Fees due", "Read-only in demo", "fees")
+    + metric("book", String(c.homeworkPending), "Homework pending", "Tap to view list", "academics")
+    + metric("award", c.result, "Last result", c.grade, "academics")
+    + '</div>';
+  html += '<div class="section-title">' + (isParent ? esc(c.first) + "&rsquo;s attendance" : "My attendance") + '</div>' + attendanceCard(c);
+  html += '<div class="section-title">Homework <small>' + c.homeworkPending + ' pending</small></div>'
+    + c.homework.slice(0,3).map(function(h){
+        return row("book", h[0], h[1], '<span class="pill' + (h[2] === "Done" ? " green" : "") + '">' + esc(h[2]) + '</span>');
+      }).join("");
+  html += noticesHTML();
+  return html;
+}
+function academicsHTML(c){
+  return '<div class="section-title">Result summary <small>' + esc(c.grade) + '</small></div>'
+    + '<div class="info-card"><div style="display:flex;justify-content:space-between;align-items:baseline">'
+    + '<b style="font-size:14.5px">Overall — ' + esc(c.name) + '</b><b style="font-size:20px;color:var(--success)">' + c.result + '</b></div>'
+    + '<p style="margin:6px 0 0;font-size:13px;color:var(--p-secondary);line-height:1.55">Demo report card for ' + esc(c.cls) + ' (' + esc(c.adm) + '). Synthetic marks.</p></div>'
+    + '<div class="section-title">Subject marks</div>'
+    + c.subjects.map(function(s){ return row("award", s[0], "Term 1 assessment (demo)", '<span class="amount">' + esc(s[1]) + '</span>'); }).join("")
+    + '<div class="section-title">Homework <small>' + c.homeworkPending + ' pending</small></div>'
+    + c.homework.map(function(h){
+        return row("book", h[0], h[1], '<span class="pill' + (h[2] === "Done" ? " green" : "") + '">' + esc(h[2]) + '</span>');
+      }).join("")
+    + '<div class="section-title">Attendance</div>' + attendanceCard(c);
+}
+function feesHTML(c){
+  var total = c.feeRows.reduce(function(a,r){ return a + r[1]; }, 0);
+  return '<div class="info-card">'
+    + '<p style="margin:0;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--p-secondary)">Total due — ' + esc(c.name) + '</p>'
+    + '<p style="margin:6px 0 2px;font-size:30px;font-weight:800;letter-spacing:-.02em">' + rs(total) + '</p>'
+    + '<p style="margin:0;font-size:13px;color:var(--p-secondary)">' + esc(c.cls) + ' · ' + esc(c.adm) + ' · ' + esc(c.feesNote) + '</p></div>'
+    + '<div class="section-title">Fee breakdown</div>'
+    + c.feeRows.map(function(r){ return row("doc", r[0], "Synthetic demo amount", '<span class="amount">' + rs(r[1]) + '</span>'); }).join("")
+    + '<div class="readonly-note">' + icon("lock")
+    + '<span>Fees are <b>read-only</b> in this demo. Online payment is disabled — no payment can be made here. Please contact the school office for fee payment.</span></div>';
+}
+function moreHTML(profileName, profileSub){
+  return '<div class="info-card" style="display:flex;gap:14px;align-items:center">'
+    + '<div class="avatar" style="width:54px;height:54px;font-size:17px">' + esc(profileName.split(" ").map(function(w){return w[0];}).join("").slice(0,2).toUpperCase()) + '</div>'
+    + '<div><b style="font-size:16px">' + esc(profileName) + '</b>'
+    + '<p style="margin:2px 0 0;font-size:13px;color:var(--p-secondary)">' + esc(profileSub) + '</p>'
+    + '<span class="badge-demo" style="margin-top:7px">DEMO</span></div></div>'
+    + '<div class="section-title">Demo options</div>'
+    + '<button type="button" class="list-row" data-action="switch-role"><span class="icon-chip">' + icon("swap") + '</span>'
+    + '<span class="grow"><h4>Switch role</h4><p>Back to Student / Parent / Teacher selection</p></span>' + icon("chev") + '</button>'
+    + '<button type="button" class="list-row" data-action="dark"><span class="icon-chip">' + icon("moon") + '</span>'
+    + '<span class="grow"><h4>Dark mode</h4><p>' + (state.dark ? "On" : "Off") + ' — tap to toggle the phone theme</p></span>'
+    + '<span class="pill">' + (state.dark ? "ON" : "OFF") + '</span></button>'
+    + '<button type="button" class="list-row" data-action="bell"><span class="icon-chip">' + icon("bell") + '</span>'
+    + '<span class="grow"><h4>Notifications</h4><p>Disabled in the demo slice</p></span><span class="pill grey">OFF</span></button>'
+    + '<button type="button" class="list-row" data-action="signout"><span class="icon-chip">' + icon("out") + '</span>'
+    + '<span class="grow"><h4>Sign out</h4><p>Return to the splash screen</p></span>' + icon("chev") + '</button>'
+    + '<p style="font-size:12.5px;color:var(--p-secondary);line-height:1.6;margin:16px 4px 0">MSD Public School, Sidki, Saharanpur · Demo slice with synthetic data. No backend, real authentication or payments are connected.</p>';
+}
+function teacherHome(){
+  var totalStudents = TEACHER.classes.reduce(function(a,c){ return a + c[1]; }, 0);
+  return '<div class="next-lesson"><span class="tag">Next lesson</span>'
+    + '<h3>' + esc(TEACHER.nextLesson) + '</h3><p>' + esc(TEACHER.nextWhen) + '</p></div>'
+    + '<div class="section-title">Today at a glance</div>'
+    + '<div class="metrics">'
+    + metric("users", String(TEACHER.classes.length), "Assigned classes", totalStudents + " students total", "classes")
+    + metric("cal", String(TEACHER.attendancePending), "Attendance pending", "Classes to mark", "tasks")
+    + metric("check", String(TEACHER.grading), "Grading queue", "Submissions waiting", "tasks")
+    + metric("clock", "P3", "Next period", "VIII-A · Room 12", "classes")
+    + '</div>'
+    + '<div class="section-title">My classes <small>' + esc(TEACHER.subject) + '</small></div>'
+    + TEACHER.classes.map(function(c){
+        return row("users", "Class " + c[0], c[1] + " students · " + c[2], '<span class="pill">' + c[1] + '</span>');
+      }).join("")
+    + noticesHTML();
+}
+function teacherClasses(){
+  return '<div class="section-title">Assigned classes <small>' + esc(TEACHER.subject) + '</small></div>'
+    + TEACHER.classes.map(function(c){
+        return row("users", "Class " + c[0] + " — Mathematics", c[1] + " students · " + c[2] + " · demo roster", '<span class="pill">' + c[1] + ' students</span>');
+      }).join("")
+    + '<div class="section-title">Today&rsquo;s timetable (demo)</div>'
+    + row("clock", "Period 3 · VIII-A", "10:40 AM · Room 12 · Algebra — linear equations", '<span class="pill">Next</span>')
+    + row("clock", "Period 5 · IX-A", "12:30 PM · Room 9 · Trigonometry basics", '<span class="pill grey">Later</span>')
+    + row("clock", "Period 7 · VIII-B", "2:10 PM · Room 14 · Geometry — circles", '<span class="pill grey">Later</span>');
+}
+function teacherTasks(){
+  return '<div class="section-title">Attendance to mark <small>' + TEACHER.attendancePending + ' classes</small></div>'
+    + row("cal", "Class VIII-B", "36 students · attendance not marked yet (demo)", '<span class="pill">Pending</span>')
+    + row("cal", "Class IX-A", "40 students · attendance not marked yet (demo)", '<span class="pill">Pending</span>')
+    + row("cal", "Class VIII-A", "38 students · marked this morning (demo)", '<span class="pill green">Done</span>')
+    + '<div class="section-title">Grading queue <small>' + TEACHER.grading + ' submissions</small></div>'
+    + row("check", "VIII-A · Algebra worksheet", "9 submissions waiting (demo)", '<span class="pill">9</span>')
+    + row("check", "IX-A · Trigonometry quiz", "5 submissions waiting (demo)", '<span class="pill">5</span>')
+    + '<div class="readonly-note">' + icon("lock")
+    + '<span>Marking and grading are <b>view-only</b> in this demo slice — nothing is saved to a server.</span></div>';
+}
+
+function renderDash(){
+  var role = state.role, tab = state.tab, c = CHILDREN[state.child];
+  var head, body;
+  var tabTitle = { academics:"Academics", fees:"Fees", classes:"Classes", tasks:"Tasks", more:"More" }[tab];
+
+  if (role === "teacher"){
+    if (tab === "home"){
+      head = headHTML("Good morning,", TEACHER.name, TEACHER.subject + " teacher · Demo account", TEACHER.initials);
+      body = teacherHome();
+    } else {
+      head = '<div class="dash-head tab-head"><h2>' + tabTitle + '</h2><p>' + esc(TEACHER.name) + ' · ' + esc(TEACHER.subject) + '</p></div>';
+      body = tab === "classes" ? teacherClasses() : tab === "tasks" ? teacherTasks()
+           : moreHTML(TEACHER.name, TEACHER.subject + " teacher · Demo account");
+    }
+  } else if (role === "parent"){
+    if (tab === "home"){
+      head = headHTML("Good morning,", "Rohan Malhotra", "Parent · " + c.name + " · " + c.cls, "RM");
+      body = studentHome(c, true);
+    } else {
+      head = '<div class="dash-head tab-head"><h2>' + tabTitle + '</h2><p>Rohan Malhotra · viewing ' + esc(c.name) + ', ' + esc(c.cls) + '</p></div>';
+      body = (tab !== "more" ? childSwitcherHTML() : "")
+           + (tab === "academics" ? academicsHTML(c) : tab === "fees" ? feesHTML(c)
+              : moreHTML("Rohan Malhotra", "Parent of Kabir (VIII-A) and Ira (V-B) · Demo account"));
+    }
+  } else { /* student */
+    var s = CHILDREN.kabir;
+    if (tab === "home"){
+      head = headHTML("Good morning,", s.name, s.cls + " · " + s.adm, s.initials);
+      body = studentHome(s, false);
+    } else {
+      head = '<div class="dash-head tab-head"><h2>' + tabTitle + '</h2><p>' + esc(s.name) + ' · ' + esc(s.cls) + ' · ' + esc(s.adm) + '</p></div>';
+      body = tab === "academics" ? academicsHTML(s) : tab === "fees" ? feesHTML(s)
+           : moreHTML(s.name, s.cls + " · " + s.adm + " · Demo account");
+    }
+  }
+
+  document.getElementById("dash-content").innerHTML =
+    head + '<div class="sheet dash-sheet">' + body + '</div>';
+  document.getElementById("dash-scroll").scrollTop = 0;
+
+  document.getElementById("bottom-nav").innerHTML = TABS[role].map(function(t){
+    return '<button type="button" data-tab="' + t[0] + '" class="' + (tab === t[0] ? "active" : "") + '" aria-current="' + (tab === t[0]) + '">'
+      + icon(t[2]) + '<span>' + t[1] + '</span></button>';
+  }).join("");
+}
+function openRole(role){
+  state.role = role; state.tab = "home";
+  renderDash(); showScreen("dash");
+}
+
+/* ---------- Events ---------- */
+document.getElementById("btn-start").addEventListener("click", function(){ showScreen("signin"); });
+document.getElementById("signin-form").addEventListener("submit", function(e){
+  e.preventDefault(); showScreen("role");
+});
+document.getElementById("btn-role-back").addEventListener("click", function(){ showScreen("signin"); });
+document.querySelectorAll("[data-role]").forEach(function(b){
+  b.addEventListener("click", function(){ openRole(b.getAttribute("data-role")); });
+});
+document.querySelectorAll("[data-jump]").forEach(function(b){
+  b.addEventListener("click", function(){ openRole(b.getAttribute("data-jump")); });
+});
+document.getElementById("btn-restart").addEventListener("click", function(){
+  state.role = null; state.tab = "home"; showScreen("splash");
+});
+function setDark(on){
+  state.dark = on;
+  phone.classList.toggle("dark", on);
+  var btn = document.getElementById("btn-dark");
+  btn.textContent = "Phone dark mode: " + (on ? "On" : "Off");
+  btn.setAttribute("aria-pressed", String(on));
+  if (state.screen === "dash") renderDash();
+}
+document.getElementById("btn-dark").addEventListener("click", function(){ setDark(!state.dark); });
+document.querySelectorAll("[data-toast]").forEach(function(b){
+  b.addEventListener("click", function(){ toast(b.getAttribute("data-toast")); });
+});
+
+/* Delegated taps inside the phone dashboard */
+document.getElementById("scr-dash").addEventListener("click", function(e){
+  var t = e.target.closest("[data-tab],[data-child],[data-goto],[data-action]");
+  if (!t) return;
+  if (t.hasAttribute("data-tab")){ state.tab = t.getAttribute("data-tab"); renderDash(); return; }
+  if (t.hasAttribute("data-child")){
+    state.child = t.getAttribute("data-child");
+    renderDash();
+    toast("Now viewing " + CHILDREN[state.child].name + " · " + CHILDREN[state.child].cls);
+    return;
+  }
+  if (t.hasAttribute("data-goto")){ state.tab = t.getAttribute("data-goto"); renderDash(); return; }
+  var action = t.getAttribute("data-action");
+  if (action === "dark") setDark(!state.dark);
+  else if (action === "bell") toast("Notifications are disabled in the demo.");
+  else if (action === "switch-role") showScreen("role");
+  else if (action === "signout"){ state.role = null; state.tab = "home"; showScreen("splash"); }
+  else if (action === "row") toast("Demo detail — synthetic data, nothing is saved.");
+});
+</script>
+</body>
+</html>
