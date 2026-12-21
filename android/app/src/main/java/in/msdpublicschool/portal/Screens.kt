@@ -68,6 +68,9 @@ sealed interface Route {
     data class Register(val sectionId: String, val classLabel: String, val date: String) : Route
     data object Fees : Route
     data object Academics : Route
+    data object Homework : Route
+    data object Results : Route
+    data object TeacherAcademics : Route
 }
 
 // ---------------------------------------------------------------- Notices
@@ -1034,7 +1037,7 @@ fun RegisterScreen(
     }
 }
 
-// ---------------------------------------------- Honest M4/M5 placeholders
+// ---------------------------------------------- Honest M5 placeholder
 
 @Composable
 fun FeesScreen(state: PortalState, onBack: () -> Unit) {
@@ -1071,52 +1074,6 @@ fun FeesScreen(state: PortalState, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun AcademicsScreen(state: PortalState, onBack: () -> Unit) {
-    val colors = MsdThemeTokens.colors
-    val who = state.selectedChild?.displayName ?: state.user?.displayName ?: ""
-    DetailHeader("Academics", who, onBack = onBack)
-    ContentSheet {
-        MsdCard {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Homework & results arrive in M4",
-                        style = MaterialTheme.typography.titleMedium, color = colors.textPrimary,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Homework, assignments and published results are not part of this " +
-                        "build yet, so nothing is shown here rather than placeholder marks. " +
-                        "Attendance, timetable, notices and calendar are live in this build.",
-                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        MsdCard {
-            Column {
-                MsdSectionTitle("Coming in M4")
-                MsdListRow(
-                    title = "Homework",
-                    subtitle = "Set by teachers for your class",
-                    icon = Icons.AutoMirrored.Outlined.Assignment,
-                    pill = "M4" to PillTone.Accent,
-                )
-                MsdListRow(
-                    title = "Results",
-                    subtitle = "Only results published by the school",
-                    icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    pill = "M4" to PillTone.Accent,
-                )
             }
         }
     }

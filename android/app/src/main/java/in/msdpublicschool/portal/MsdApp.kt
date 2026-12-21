@@ -97,7 +97,7 @@ import `in`.msdpublicschool.portal.designsystem.PillTone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-const val APP_VERSION = "0.3.0-m3"
+const val APP_VERSION = "0.4.0-m4"
 
 @Composable
 fun MsdApp() {
@@ -153,7 +153,7 @@ private fun SplashScreen(state: PortalState) {
                 color = colors.headerMuted, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
-            MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.height(16.dp))
             CircularProgressIndicator(color = colors.headerText, modifier = Modifier.size(28.dp))
         }
@@ -230,7 +230,7 @@ private fun SignInScreen(state: PortalState) {
             Spacer(Modifier.height(6.dp))
             Text("Access your school account", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
             Spacer(Modifier.height(12.dp))
-            MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.height(8.dp))
             Text(
                 "Sign-in is checked by the school server. Demo accounts use synthetic data only.",
@@ -424,7 +424,7 @@ private fun RoleSelectScreen(state: PortalState) {
             }
         })
         Spacer(Modifier.height(12.dp))
-        MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
+        MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
     }
 }
 
@@ -519,7 +519,18 @@ private fun RoleShell(state: PortalState) {
                         state, currentRoute.sectionId, currentRoute.classLabel, currentRoute.date,
                     ) { route = null }
                     Route.Fees -> FeesScreen(state) { route = null }
-                    Route.Academics -> AcademicsScreen(state) { route = null }
+                    Route.Academics -> AcademicsHubScreen(
+                        state, onBack = { route = null },
+                        onHomework = { route = Route.Homework },
+                        onResults = { route = Route.Results },
+                    )
+                    Route.Homework -> HomeworkScreen(state, onBack = { route = Route.Academics }) {
+                        showChildSwitcher = true
+                    }
+                    Route.Results -> ResultsScreen(state, onBack = { route = Route.Academics }) {
+                        showChildSwitcher = true
+                    }
+                    Route.TeacherAcademics -> TeacherAcademicsScreen(state) { route = null }
                 }
             } else {
                 when (tab) {
@@ -628,7 +639,7 @@ private fun HomeTab(
     )
     ContentSheet {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.width(8.dp))
             Text(
                 dashboard?.date?.let { formatDate(it) } ?: "",
@@ -717,22 +728,46 @@ private fun StudentHome(state: PortalState, dashboard: Dashboard, onRoute: (Rout
             )
         },
         c = { m ->
+            val hw = dashboard.homework ?: student.homework
             MsdMetricCard(
-                Icons.AutoMirrored.Outlined.MenuBook, "Academics",
-                "Coming in M4",
-                modifier = m, caption = "Homework & results",
-                onClick = { onRoute(Route.Academics) },
+                Icons.AutoMirrored.Outlined.Assignment, "Homework",
+                hw?.let { "${it.pending} pending" } ?: "Unavailable",
+                modifier = m,
+                caption = hw?.let {
+                    if (it.overdue > 0) "${it.overdue} overdue · ${it.done} done"
+                    else "${it.done} done"
+                } ?: "Tap to open homework",
+                valueColor = if ((hw?.overdue ?: 0) > 0) colors.error else colors.textPrimary,
+                onClick = { onRoute(Route.Homework) },
             )
         },
         d = { m ->
+            val latest = dashboard.latestResult ?: student.latestResult
             MsdMetricCard(
-                Icons.Outlined.AccountBalanceWallet, "Fees",
-                "Not enabled",
-                modifier = m, caption = "Fees arrive in M5 · read-only",
-                onClick = { onRoute(Route.Fees) },
+                Icons.AutoMirrored.Outlined.MenuBook, "Latest result",
+                latest?.let { formatPercent(it.overallPercentage) } ?: "No result yet",
+                modifier = m,
+                caption = latest?.let {
+                    listOfNotNull(it.term, it.overallGrade?.let { g -> "Grade $g" }).joinToString(" · ")
+                } ?: "Published results appear here",
+                valueColor = colors.successText,
+                onClick = { onRoute(Route.Results) },
             )
         },
     )
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MsdMetricCard(
+            Icons.AutoMirrored.Outlined.MenuBook, "Academics", "Homework & results",
+            modifier = Modifier.weight(1f), caption = "Report card and subjects",
+            onClick = { onRoute(Route.Academics) },
+        )
+        MsdMetricCard(
+            Icons.Outlined.AccountBalanceWallet, "Fees", "Not enabled",
+            modifier = Modifier.weight(1f), caption = "Fees arrive in M5 · read-only",
+            onClick = { onRoute(Route.Fees) },
+        )
+    }
     Spacer(Modifier.height(16.dp))
     TimetableCard("Today's timetable", student.todayTimetable)
 }
@@ -782,22 +817,46 @@ private fun GuardianHome(
             )
         },
         c = { m ->
+            val hw = child.homework
             MsdMetricCard(
-                Icons.AutoMirrored.Outlined.MenuBook, "Academics",
-                "Coming in M4",
-                modifier = m, caption = "Homework & results",
-                onClick = { onRoute(Route.Academics) },
+                Icons.AutoMirrored.Outlined.Assignment, "Homework",
+                hw?.let { "${it.pending} pending" } ?: "Unavailable",
+                modifier = m,
+                caption = hw?.let {
+                    if (it.overdue > 0) "${it.overdue} overdue · ${it.done} done"
+                    else "${it.done} done"
+                } ?: "Tap to open homework",
+                valueColor = if ((hw?.overdue ?: 0) > 0) colors.error else colors.textPrimary,
+                onClick = { onRoute(Route.Homework) },
             )
         },
         d = { m ->
+            val latest = child.latestResult
             MsdMetricCard(
-                Icons.Outlined.AccountBalanceWallet, "Fees",
-                "Not enabled",
-                modifier = m, caption = "Fees arrive in M5",
-                onClick = { onRoute(Route.Fees) },
+                Icons.AutoMirrored.Outlined.MenuBook, "Latest result",
+                latest?.let { formatPercent(it.overallPercentage) } ?: "No result yet",
+                modifier = m,
+                caption = latest?.let {
+                    listOfNotNull(it.term, it.overallGrade?.let { g -> "Grade $g" }).joinToString(" · ")
+                } ?: "Published results appear here",
+                valueColor = colors.successText,
+                onClick = { onRoute(Route.Results) },
             )
         },
     )
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MsdMetricCard(
+            Icons.AutoMirrored.Outlined.MenuBook, "Academics", "Homework & results",
+            modifier = Modifier.weight(1f), caption = "Report card and subjects",
+            onClick = { onRoute(Route.Academics) },
+        )
+        MsdMetricCard(
+            Icons.Outlined.AccountBalanceWallet, "Fees", "Not enabled",
+            modifier = Modifier.weight(1f), caption = "Fees arrive in M5",
+            onClick = { onRoute(Route.Fees) },
+        )
+    }
     Spacer(Modifier.height(16.dp))
     TimetableCard("${child.displayName.substringBefore(" ")}'s timetable today", child.todayTimetable)
 }
@@ -833,14 +892,17 @@ private fun TeacherHome(
             )
         },
         c = { m ->
+            val hw = dashboard.teacherHomework
             MsdMetricCard(
-                Icons.Outlined.Schedule, "Lessons today",
-                "${dashboard.todayTimetable.size}",
+                Icons.AutoMirrored.Outlined.Assignment, "Homework",
+                hw?.let { "${it.pendingSubmissions} pending" } ?: "Unavailable",
                 modifier = m,
-                caption = dashboard.todayTimetable.firstOrNull()?.let {
-                    "First: ${it.subject} ${it.startTime}"
-                } ?: "No lessons today",
-                onClick = { onTab(1) },
+                caption = hw?.let {
+                    "${it.published} published · ${it.drafts} drafts" +
+                        if (it.overdueItems > 0) " · ${it.overdueItems} overdue" else ""
+                } ?: "Tap to set homework",
+                valueColor = if ((hw?.overdueItems ?: 0) > 0) colors.warningText else colors.textPrimary,
+                onClick = { onRoute(Route.TeacherAcademics) },
             )
         },
         d = { m ->
@@ -852,6 +914,27 @@ private fun TeacherHome(
             )
         },
     )
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val counts = dashboard.assessmentCounts
+        MsdMetricCard(
+            Icons.AutoMirrored.Outlined.MenuBook, "Marks queue",
+            "${counts["draft"] ?: 0} drafts",
+            modifier = Modifier.weight(1f),
+            caption = "${counts["submitted"] ?: 0} in review · ${counts["approved"] ?: 0} approved · " +
+                "${counts["published"] ?: 0} published",
+            onClick = { onRoute(Route.TeacherAcademics) },
+        )
+        MsdMetricCard(
+            Icons.Outlined.Schedule, "Lessons today",
+            "${dashboard.todayTimetable.size}",
+            modifier = Modifier.weight(1f),
+            caption = dashboard.todayTimetable.firstOrNull()?.let {
+                "First: ${it.subject} ${it.startTime}"
+            } ?: "No lessons today",
+            onClick = { onTab(1) },
+        )
+    }
     if (dashboard.pendingAttendance.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         MsdCard {
@@ -939,6 +1022,28 @@ private fun StaffHome(state: PortalState, dashboard: Dashboard, onRoute: (Route)
                     "Submitted ${today.intOr("submitted")} · Locked ${today.intOr("locked")} · " +
                         "Draft ${today.intOr("draft")} · Not started ${today.intOr("not_started")} " +
                         "of ${today.intOr("sections")} sections.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                )
+            }
+        }
+    }
+    if (dashboard.role == "school_admin" || dashboard.role == "principal") {
+        Spacer(Modifier.height(12.dp))
+        MsdCard {
+            Column {
+                MsdSectionTitle("Academics queues")
+                Text(
+                    "Homework: ${dashboard.homeworkCounts["published"] ?: 0} published · " +
+                        "${dashboard.homeworkCounts["draft"] ?: 0} drafts · " +
+                        "${dashboard.homeworkCounts["archived"] ?: 0} archived.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Results awaiting approval: ${dashboard.assessmentsAwaitingApproval ?: 0} · " +
+                        "awaiting publication: ${dashboard.assessmentsAwaitingPublication ?: 0} · " +
+                        "published: ${dashboard.assessmentCounts["published"] ?: 0}. " +
+                        "Approval and publication are done in the admin console.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
                 )
             }
@@ -1053,7 +1158,7 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
         onNotifications = onNotifications,
     )
     ContentSheet {
-        MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
+        MsdDemoBadge("M4 · SYNTHETIC DEMO DATA")
         Spacer(Modifier.height(14.dp))
         MsdCard {
             Column {
@@ -1117,10 +1222,10 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
                 MsdSectionTitle("About this build")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "MSD Public School Portal, milestone M3: real sign-in, role dashboards, " +
-                        "attendance, notices, notifications and calendar connected to the school " +
-                        "server. Demo data is synthetic. Homework/results arrive in M4 and fees " +
-                        "in M5; push notifications are not enabled yet.",
+                    "MSD Public School Portal, milestone M4: real sign-in, role dashboards, " +
+                        "attendance, notices, homework, marks entry and published results/report " +
+                        "cards connected to the school server. Demo data is synthetic. Fees arrive " +
+                        "in M5; push notifications and file attachments are not enabled yet.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
                 )
                 Spacer(Modifier.height(10.dp))

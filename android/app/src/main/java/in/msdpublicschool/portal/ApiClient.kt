@@ -21,6 +21,10 @@ class ApiException(
     val unmarkedStudentIds: List<String>
         get() = (fieldErrors["unmarked_student_ids"] as? List<*>)
             ?.mapNotNull { it as? String } ?: emptyList()
+    /** Student ids the server says still need marks on submit-review (422). */
+    val missingStudentIds: List<String>
+        get() = (fieldErrors["missing_student_ids"] as? List<*>)
+            ?.mapNotNull { it as? String } ?: emptyList()
 }
 
 /** The server could not be reached at all (offline, wrong base URL, timeout). */
@@ -36,7 +40,7 @@ class SessionExpiredException : Exception("Your session has expired. Please sign
  * NOTE (production hardening): tokens currently live in plain
  * SharedPreferences. Before any production release with real student data,
  * move them to EncryptedSharedPreferences / Android Keystore-backed storage.
- * The offline cache holds only the last dashboard/notices payload for the
+ * The offline cache holds only the last dashboard/notices/academics payloads for the
  * signed-in user+role and is cleared on logout and role switch.
  */
 class SessionStore(context: Context) {
@@ -74,6 +78,7 @@ class SessionStore(context: Context) {
             .remove(KEY_ACCESS).remove(KEY_REFRESH).remove(KEY_USER)
             .remove(KEY_CACHE_DASHBOARD).remove(KEY_CACHE_DASHBOARD_AT).remove(KEY_CACHE_OWNER)
             .remove(KEY_CACHE_NOTICES).remove(KEY_CACHE_NOTICES_AT)
+            .remove(KEY_CACHE_ACADEMICS).remove(KEY_CACHE_ACADEMICS_AT)
             .apply()
     }
 
@@ -81,6 +86,7 @@ class SessionStore(context: Context) {
         prefs.edit()
             .remove(KEY_CACHE_DASHBOARD).remove(KEY_CACHE_DASHBOARD_AT).remove(KEY_CACHE_OWNER)
             .remove(KEY_CACHE_NOTICES).remove(KEY_CACHE_NOTICES_AT)
+            .remove(KEY_CACHE_ACADEMICS).remove(KEY_CACHE_ACADEMICS_AT)
             .apply()
     }
 
@@ -114,6 +120,19 @@ class SessionStore(context: Context) {
         return raw to prefs.getLong(KEY_CACHE_NOTICES_AT, 0L)
     }
 
+    /** Generic keyed offline cache (M4 academics payloads), owner-scoped. */
+    fun cachePayload(owner: String, key: String, rawJson: String) {
+        prefs.edit().putString(KEY_CACHE_OWNER, owner)
+            .putString(KEY_CACHE_ACADEMICS + "_" + key, rawJson)
+            .putLong(KEY_CACHE_ACADEMICS_AT + "_" + key, System.currentTimeMillis()).apply()
+    }
+
+    fun cachedPayload(owner: String, key: String): Pair<String, Long>? {
+        if (prefs.getString(KEY_CACHE_OWNER, null) != owner) return null
+        val raw = prefs.getString(KEY_CACHE_ACADEMICS + "_" + key, null) ?: return null
+        return raw to prefs.getLong(KEY_CACHE_ACADEMICS_AT + "_" + key, 0L)
+    }
+
     companion object {
         /** Emulator -> host machine. Physical device: use the laptop's LAN IP. */
         const val DEFAULT_BASE_URL = "http://10.0.2.2:8000"
@@ -126,6 +145,8 @@ class SessionStore(context: Context) {
         private const val KEY_CACHE_DASHBOARD_AT = "cache_dashboard_at"
         private const val KEY_CACHE_NOTICES = "cache_notices"
         private const val KEY_CACHE_NOTICES_AT = "cache_notices_at"
+        private const val KEY_CACHE_ACADEMICS = "cache_academics"
+        private const val KEY_CACHE_ACADEMICS_AT = "cache_academics_at"
 
         fun normaliseBaseUrl(raw: String): String {
             var url = raw.trim().trimEnd('/')
@@ -190,6 +211,8 @@ class ApiClient(private val store: SessionStore) {
     suspend fun get(path: String): Map<String, Any?> = request("GET", path)
     suspend fun post(path: String, body: Map<String, Any?>? = null): Map<String, Any?> =
         request("POST", path, body)
+    suspend fun put(path: String, body: Map<String, Any?>): Map<String, Any?> =
+        request("PUT", path, body)
 
     private fun expireSession(): SessionExpiredException {
         store.clearSession()

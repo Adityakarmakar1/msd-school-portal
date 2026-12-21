@@ -34,9 +34,9 @@ fun roleLabel(role: String): String = when (role) {
 }
 
 fun roleSubtitle(role: String): String = when (role) {
-    "student" -> "Attendance, timetable, notices and calendar"
-    "guardian" -> "Your linked children's attendance, notices and calendar"
-    "teacher" -> "Assigned classes, attendance-taking, notices and calendar"
+    "student" -> "Homework, results, attendance and notices"
+    "guardian" -> "Your linked children's homework, results and attendance"
+    "teacher" -> "Assigned classes, homework, marks and attendance"
     "school_admin" -> "School overview, attendance status and notices"
     "principal" -> "Read-only school overview"
     "accounts" -> "Read-only overview (fees arrive in M5)"
@@ -97,6 +97,8 @@ data class StudentBlock(
     val attendance: AttendanceSummary?,
     val todayTimetable: List<Period>,
     val relationship: String? = null,
+    val homework: HomeworkCounts? = null,
+    val latestResult: LatestResult? = null,
 ) {
     val classLabel: String
         get() = listOfNotNull(grade, section).joinToString("-").ifBlank { "Class not assigned" }
@@ -112,6 +114,8 @@ fun parseStudentBlock(obj: Map<String, Any?>): StudentBlock = StudentBlock(
     attendance = parseAttendanceSummary(obj.obj("attendance")),
     todayTimetable = obj.arr("today_timetable").mapNotNull { it.asObj() }.map(::parsePeriod),
     relationship = obj.str("relationship"),
+    homework = parseHomeworkCounts(obj.obj("homework")),
+    latestResult = parseLatestResult(obj.obj("latest_result")),
 )
 
 data class Notice(
@@ -274,6 +278,14 @@ data class Dashboard(
     val noticesPublished: Int?,
     val noticesDrafts: Int?,
     val upcomingEventsCount: Int?,
+    // M4 additions (null/empty when the role shape omits them, e.g. accounts).
+    val homework: HomeworkCounts? = null,
+    val latestResult: LatestResult? = null,
+    val teacherHomework: TeacherHomeworkSummary? = null,
+    val assessmentCounts: Map<String, Int> = emptyMap(),
+    val homeworkCounts: Map<String, Int> = emptyMap(),
+    val assessmentsAwaitingApproval: Int? = null,
+    val assessmentsAwaitingPublication: Int? = null,
 )
 
 fun parseDashboard(obj: Map<String, Any?>): Dashboard {
@@ -301,6 +313,13 @@ fun parseDashboard(obj: Map<String, Any?>): Dashboard {
         noticesPublished = notices?.int("published"),
         noticesDrafts = notices?.int("drafts"),
         upcomingEventsCount = obj.int("upcoming_events_count"),
+        homework = parseHomeworkCounts(obj.obj("homework")),
+        latestResult = parseLatestResult(obj.obj("latest_result")),
+        teacherHomework = parseTeacherHomeworkSummary(obj.obj("homework_summary")),
+        assessmentCounts = parseCountMap(obj.obj("assessments")),
+        homeworkCounts = parseCountMap(obj.obj("homework")),
+        assessmentsAwaitingApproval = obj.int("assessments_awaiting_approval"),
+        assessmentsAwaitingPublication = obj.int("assessments_awaiting_publication"),
     )
 }
 
@@ -379,3 +398,246 @@ fun parseRegisterSession(obj: Map<String, Any?>): RegisterSession = RegisterSess
     },
     submittedAt = obj.str("submitted_at"),
 )
+
+// --------------------------------------------------------------------- M4
+// Homework, assessments/marks, published results, report cards
+// (docs/M4_API_CONTRACT.md). Missing data stays null — never fabricated.
+
+data class HomeworkCounts(val pending: Int, val overdue: Int, val done: Int, val total: Int)
+
+fun parseHomeworkCounts(obj: Map<String, Any?>?): HomeworkCounts? {
+    if (obj == null || !obj.containsKey("pending")) return null
+    return HomeworkCounts(obj.intOr("pending"), obj.intOr("overdue"), obj.intOr("done"), obj.intOr("total"))
+}
+
+data class LatestResult(
+    val termId: String?, val term: String?, val overallPercentage: Double?,
+    val overallGrade: String?, val gradeBandsAreDemo: Boolean, val publishedAssessments: Int,
+)
+
+fun parseLatestResult(obj: Map<String, Any?>?): LatestResult? {
+    if (obj == null) return null
+    return LatestResult(
+        obj.str("term_id"), obj.str("term"), obj.double("overall_percentage"),
+        obj.str("overall_grade"), obj.bool("grade_bands_are_demo"), obj.intOr("published_assessments"),
+    )
+}
+
+data class TeacherHomeworkSummary(
+    val published: Int, val drafts: Int, val archived: Int,
+    val expectedSubmissions: Int, val doneSubmissions: Int,
+    val pendingSubmissions: Int, val overdueItems: Int,
+)
+
+fun parseTeacherHomeworkSummary(obj: Map<String, Any?>?): TeacherHomeworkSummary? {
+    if (obj == null) return null
+    return TeacherHomeworkSummary(
+        obj.intOr("published"), obj.intOr("drafts"), obj.intOr("archived"),
+        obj.intOr("expected_submissions"), obj.intOr("done_submissions"),
+        obj.intOr("pending_submissions"), obj.intOr("overdue_items"),
+    )
+}
+
+fun parseCountMap(obj: Map<String, Any?>?): Map<String, Int> =
+    obj?.entries?.mapNotNull { (k, v) -> (v as? Number)?.let { k to it.toInt() } }?.toMap() ?: emptyMap()
+
+data class HomeworkStatus(
+    val status: String, // pending | done
+    val isOverdue: Boolean, val isLate: Boolean,
+    val submissionText: String?, val submissionVersion: Int,
+    val submittedAt: String?, val doneAt: String?,
+)
+
+fun parseHomeworkStatus(obj: Map<String, Any?>?): HomeworkStatus? {
+    if (obj == null) return null
+    return HomeworkStatus(
+        obj.strOr("status", "pending"), obj.bool("is_overdue"), obj.bool("is_late"),
+        obj.str("submission_text"), obj.intOr("submission_version"),
+        obj.str("submitted_at"), obj.str("done_at"),
+    )
+}
+
+data class HomeworkRosterEntry(
+    val studentId: String, val displayName: String, val admissionNo: String?,
+    val status: HomeworkStatus,
+)
+
+data class Homework(
+    val id: String, val sectionId: String, val section: String?, val grade: String?,
+    val subjectId: String, val subject: String?, val teacher: String?,
+    val title: String, val description: String?, val dueDate: String?,
+    val isOverdue: Boolean, val submissionType: String, val status: String,
+    val attachmentsStatus: String?, val publishedAt: String?,
+    val completionTotal: Int?, val completionDone: Int?,
+    val completionPending: Int?, val completionOverdue: Int?,
+    val students: List<HomeworkRosterEntry>,
+    val studentStatus: HomeworkStatus?,
+) {
+    val classLabel: String get() = listOfNotNull(grade, section).joinToString("-").ifBlank { "Section" }
+    /** Display state for a student context: pending / overdue / done (+late). */
+    val displayState: String
+        get() = when {
+            studentStatus?.status == "done" -> if (studentStatus.isLate) "done_late" else "done"
+            studentStatus?.isOverdue == true || isOverdue -> "overdue"
+            else -> "pending"
+        }
+}
+
+fun parseHomework(obj: Map<String, Any?>): Homework {
+    val completion = obj.obj("completion")
+    return Homework(
+        id = obj.strOr("id"), sectionId = obj.strOr("section_id"),
+        section = obj.str("section"), grade = obj.str("grade"),
+        subjectId = obj.strOr("subject_id"), subject = obj.str("subject"),
+        teacher = obj.str("teacher"), title = obj.strOr("title", "Homework"),
+        description = obj.str("description"), dueDate = obj.str("due_date"),
+        isOverdue = obj.bool("is_overdue"),
+        submissionType = obj.strOr("submission_type", "offline"),
+        status = obj.strOr("status", "published"),
+        attachmentsStatus = obj.str("attachments_status"),
+        publishedAt = obj.str("published_at"),
+        completionTotal = completion?.int("total"), completionDone = completion?.int("done"),
+        completionPending = completion?.int("pending"), completionOverdue = completion?.int("overdue"),
+        students = obj.arr("students").mapNotNull { it.asObj() }.map {
+            HomeworkRosterEntry(
+                it.strOr("student_id"), it.strOr("display_name", "Student"), it.str("admission_no"),
+                parseHomeworkStatus(it) ?: HomeworkStatus("pending", false, false, null, 0, null, null),
+            )
+        },
+        studentStatus = parseHomeworkStatus(obj.obj("student_status")),
+    )
+}
+
+fun homeworkStateLabel(state: String): String = when (state) {
+    "done" -> "Done"; "done_late" -> "Done (late)"; "overdue" -> "Overdue"
+    "draft" -> "Draft"; "published" -> "Published"; "archived" -> "Archived"
+    else -> "Pending"
+}
+
+data class ResultItem(
+    val assessmentId: String, val title: String, val subject: String?,
+    val assessmentType: String?, val assessmentDate: String?,
+    val state: String?, val absent: Boolean, val exempt: Boolean,
+    val marksObtained: Double?, val maxMarks: Double?,
+    val percentage: Double?, val grade: String?, val publicationVersion: Int,
+)
+
+fun parseResultItem(obj: Map<String, Any?>): ResultItem = ResultItem(
+    obj.strOr("assessment_id"), obj.strOr("title", "Assessment"), obj.str("subject"),
+    obj.str("assessment_type"), obj.str("assessment_date"), obj.str("state"),
+    obj.bool("absent"), obj.bool("exempt"), obj.double("marks_obtained"),
+    obj.double("max_marks"), obj.double("percentage"), obj.str("grade"),
+    obj.intOr("publication_version"),
+)
+
+data class ReportSubject(
+    val subject: String?, val assessments: List<ResultItem>,
+    val marksObtained: Double?, val maxMarks: Double?,
+    val percentage: Double?, val grade: String?,
+    val absentCount: Int, val exemptCount: Int,
+)
+
+data class ReportCard(
+    val studentId: String, val displayName: String, val admissionNo: String?,
+    val grade: String?, val section: String?, val termName: String?,
+    val subjects: List<ReportSubject>,
+    val totalObtained: Double?, val totalMax: Double?,
+    val overallPercentage: Double?, val overallGrade: String?,
+    val gradeBandsAreDemo: Boolean, val gradeBandsNote: String?,
+    val attendancePercentage: Double?, val rankStatus: String?,
+    val publishedAssessments: Int,
+)
+
+fun parseReportCard(obj: Map<String, Any?>): ReportCard = ReportCard(
+    studentId = obj.strOr("student_id"), displayName = obj.strOr("display_name", "Student"),
+    admissionNo = obj.str("admission_no"), grade = obj.str("grade"), section = obj.str("section"),
+    termName = obj.obj("term")?.str("name"),
+    subjects = obj.arr("subjects").mapNotNull { it.asObj() }.map {
+        ReportSubject(
+            it.str("subject"),
+            it.arr("assessments").mapNotNull { a -> a.asObj() }.map(::parseResultItem),
+            it.double("marks_obtained"), it.double("max_marks"), it.double("percentage"),
+            it.str("grade"), it.intOr("absent_count"), it.intOr("exempt_count"),
+        )
+    },
+    totalObtained = obj.double("total_marks_obtained"), totalMax = obj.double("total_max_marks"),
+    overallPercentage = obj.double("overall_percentage"), overallGrade = obj.str("overall_grade"),
+    gradeBandsAreDemo = obj.bool("grade_bands_are_demo"), gradeBandsNote = obj.str("grade_bands_note"),
+    attendancePercentage = obj.double("attendance_percentage"),
+    rankStatus = obj.str("rank_status"),
+    publishedAssessments = obj.intOr("published_assessments"),
+)
+
+data class TeacherAssignment(
+    val sectionId: String, val grade: String?, val section: String?,
+    val subjectId: String, val subject: String?, val isClassTeacher: Boolean,
+) {
+    val classLabel: String get() = listOfNotNull(grade, section).joinToString("-").ifBlank { "Section" }
+    val label: String get() = "$classLabel · ${subject ?: "Subject"}"
+}
+
+fun parseTeacherAssignment(obj: Map<String, Any?>): TeacherAssignment = TeacherAssignment(
+    obj.strOr("section_id"), obj.str("grade"), obj.str("section"),
+    obj.strOr("subject_id"), obj.str("subject"), obj.bool("is_class_teacher"),
+)
+
+data class AssessmentType(val id: String, val name: String, val code: String, val isDemo: Boolean)
+
+fun parseAssessmentType(obj: Map<String, Any?>): AssessmentType = AssessmentType(
+    obj.strOr("id"), obj.strOr("name", "Assessment"), obj.strOr("code"), obj.bool("is_demo"),
+)
+
+data class MarkEntry(
+    val studentId: String, val displayName: String, val admissionNo: String?,
+    val entered: Boolean, val state: String?, val absent: Boolean, val exempt: Boolean,
+    val marksObtained: Double?, val maxMarks: Double?, val percentage: Double?,
+)
+
+data class Assessment(
+    val id: String, val sectionId: String, val section: String?, val grade: String?,
+    val subjectId: String, val subject: String?, val termName: String?,
+    val assessmentType: String?, val title: String, val maxMarks: Double,
+    val assessmentDate: String?, val status: String, val returnRemarks: String?,
+    val publicationVersion: Int, val marks: List<MarkEntry>,
+    val enteredCount: Int?, val missingCount: Int?, val totalStudents: Int?,
+) {
+    val classLabel: String get() = listOfNotNull(grade, section).joinToString("-").ifBlank { "Section" }
+    val isEditable: Boolean get() = status == "draft"
+}
+
+fun parseAssessment(obj: Map<String, Any?>): Assessment {
+    val summary = obj.obj("entry_summary")
+    return Assessment(
+        id = obj.strOr("id"), sectionId = obj.strOr("section_id"),
+        section = obj.str("section"), grade = obj.str("grade"),
+        subjectId = obj.strOr("subject_id"), subject = obj.str("subject"),
+        termName = obj.obj("term")?.str("name"),
+        assessmentType = obj.str("assessment_type"), title = obj.strOr("title", "Assessment"),
+        maxMarks = obj.double("max_marks") ?: 0.0,
+        assessmentDate = obj.str("assessment_date"),
+        status = obj.strOr("status", "draft"), returnRemarks = obj.str("return_remarks"),
+        publicationVersion = obj.intOr("publication_version"),
+        marks = obj.arr("marks").mapNotNull { it.asObj() }.map {
+            MarkEntry(
+                it.strOr("student_id"), it.strOr("display_name", "Student"), it.str("admission_no"),
+                it.bool("entered"), it.str("state"), it.bool("absent"), it.bool("exempt"),
+                it.double("marks_obtained"), it.double("max_marks"), it.double("percentage"),
+            )
+        },
+        enteredCount = summary?.int("entered"), missingCount = summary?.int("missing"),
+        totalStudents = summary?.int("total_students"),
+    )
+}
+
+fun assessmentStatusLabel(status: String): String = when (status) {
+    "draft" -> "Draft"; "submitted" -> "Submitted for review"
+    "approved" -> "Approved"; "published" -> "Published"
+    else -> status.replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** Marks display: whole numbers without decimals, absent/exempt never as 0. */
+fun formatMarks(value: Double?): String = when {
+    value == null -> "—"
+    value == value.toLong().toDouble() -> value.toLong().toString()
+    else -> "%.1f".format(value)
+}
