@@ -24,3 +24,22 @@ body {
   outline: 2px solid #d89a15;
   outline-offset: 1px;
 }
+
+/* Report-card printing: only the report card, on white, full width.
+   App chrome (sidebar/topbar) and picker controls carry print:hidden. */
+@media print {
+  body {
+    background: #fff;
+  }
+  #report-card-print {
+    border: none;
+    box-shadow: none;
+    width: 100%;
+  }
+  #report-card-print .data-table tbody tr:hover {
+    background: transparent;
+  }
+  @page {
+    margin: 14mm;
+  }
+}

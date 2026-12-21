@@ -14,6 +14,9 @@ import { AuditPage } from './pages/Audit';
 import { AttendancePage } from './pages/Attendance';
 import { NoticesPage } from './pages/Notices';
 import { CalendarPage } from './pages/Calendar';
+import { HomeworkPage } from './pages/Homework';
+import { MarksPage } from './pages/Marks';
+import { ReportCardsPage } from './pages/ReportCards';
 
 type PageKey = AdminPage;
 
@@ -29,6 +32,10 @@ const NAV: { key: PageKey; label: string; roles: Role[] }[] = [
   { key: 'academics', label: 'Academic Setup', roles: ALL_ADMIN },
   { key: 'timetable', label: 'Timetable', roles: ALL_ADMIN },
   { key: 'attendance', label: 'Attendance', roles: ['school_admin', 'principal'] },
+  // M4 academics are 403 for accounts (like attendance), so hidden there.
+  { key: 'homework', label: 'Homework', roles: ['school_admin', 'principal'] },
+  { key: 'marks', label: 'Marks', roles: ['school_admin', 'principal'] },
+  { key: 'report-cards', label: 'Report Cards', roles: ['school_admin', 'principal'] },
   { key: 'notices', label: 'Notices', roles: ALL_ADMIN },
   { key: 'calendar', label: 'Calendar', roles: ALL_ADMIN },
   { key: 'audit', label: 'Audit Log', roles: ALL_ADMIN },
@@ -58,7 +65,7 @@ export default function App() {
   return (
     <div className="flex min-h-screen">
       {/* Sidebar — 240px navy */}
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-navy text-white">
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-navy text-white print:hidden">
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-4">
           <LogoTile size={44} />
           <div className="min-w-0">
@@ -105,14 +112,14 @@ export default function App() {
           </ul>
         </nav>
         <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-relaxed text-white/50">
-          M3 build · synthetic demo data only. No real student records.
+          M4 build · synthetic demo data only. No real student records.
         </p>
       </aside>
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="mx-auto w-full max-w-7xl flex-1 p-6">
+        <main className="mx-auto w-full max-w-7xl flex-1 p-6 print:max-w-none print:p-0">
           {page === 'dashboard' ? <DashboardPage onNavigate={setPage} /> : null}
           {page === 'students' ? <StudentsPage /> : null}
           {page === 'guardians' ? <GuardiansPage /> : null}
@@ -121,6 +128,9 @@ export default function App() {
           {page === 'academics' ? <AcademicsPage /> : null}
           {page === 'timetable' ? <TimetablePage /> : null}
           {page === 'attendance' ? <AttendancePage /> : null}
+          {page === 'homework' ? <HomeworkPage /> : null}
+          {page === 'marks' ? <MarksPage /> : null}
+          {page === 'report-cards' ? <ReportCardsPage /> : null}
           {page === 'notices' ? <NoticesPage /> : null}
           {page === 'calendar' ? <CalendarPage /> : null}
           {page === 'audit' ? <AuditPage /> : null}
@@ -150,7 +160,7 @@ function Topbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-outline bg-white px-6 shadow-sm">
+    <header className="sticky top-0 z-40 flex h-16 print:hidden items-center justify-between gap-4 border-b border-outline bg-white px-6 shadow-sm">
       <div className="flex items-center gap-3">
         <h2 className="text-base font-semibold text-ink">MSD Public School</h2>
         <span className="rounded-full border border-gold/50 bg-accentSurface px-2.5 py-0.5 text-xs font-semibold tracking-wide text-accentText">

@@ -1,4 +1,5 @@
-import { fmtDateKolkata, fmtDateTimeKolkata, m3Api } from '../lib/api';
+import { fmtDateKolkata, fmtDateTimeKolkata, m3Api, m4Api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { useAsync } from '../lib/hooks';
 import type { AdminPage } from '../lib/types';
 import { Card, EmptyState, ErrorBanner, Loading, PageHeader, StatusPill } from '../components/ui';
@@ -15,6 +16,22 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: AdminPage) =>
   // attendance/notices/calendar aggregates; accounts gets a minimal shape
   // (students/sections, no attendance) — cards render only for data present.
   const { data, loading, error, reload } = useAsync(() => m3Api.dashboard(), []);
+  const { user } = useAuth();
+  const isAcademicsRole = user?.active_role === 'school_admin' || user?.active_role === 'principal';
+  // M4 cards prefer dashboard aggregates; if the backend dashboard does not
+  // carry them yet, derive counts from the real homework/assessment lists.
+  // Accounts never triggers these calls (403 surface, nav hidden).
+  const m4Fallback = useAsync(async () => {
+    if (!isAcademicsRole) return null;
+    const [homework, assessments] = await Promise.allSettled([
+      m4Api.homeworkList({}),
+      m4Api.assessmentList({}),
+    ]);
+    return {
+      homework: homework.status === 'fulfilled' ? homework.value : null,
+      assessments: assessments.status === 'fulfilled' ? assessments.value : null,
+    };
+  }, [isAcademicsRole]);
 
   const cards: DashCard[] = [];
   if (data) {
@@ -47,6 +64,48 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: AdminPage) =>
         hint: data.notices.drafts > 0 ? `${data.notices.drafts} draft(s) not yet published` : 'No drafts waiting',
         page: 'notices',
       });
+    // M4: homework + marks awaiting approval/publish. Dashboard carries
+    // item counts by status + awaiting counts; pending/overdue student
+    // submissions come from the real homework list.
+    const hwAgg = data.homework;
+    const hwList = m4Fallback.data?.homework ?? null;
+    if (isAcademicsRole && (hwAgg || hwList)) {
+      const pendingStudents = hwList?.reduce((sum, h) => sum + (h.counts?.pending ?? 0), 0);
+      const overdueItems = hwList?.filter((h) => h.is_overdue).length;
+      const done = hwList?.reduce((sum, h) => sum + (h.counts?.completed ?? 0), 0);
+      const total = hwList?.reduce((sum, h) => sum + (h.counts?.total ?? 0), 0);
+      cards.push({
+        label: 'Homework',
+        value:
+          total && total > 0
+            ? `${Math.round(((done ?? 0) / total) * 100)}% complete`
+            : `${hwAgg?.published ?? hwList?.filter((h) => h.status === 'published').length ?? 0} published`,
+        hint: `${pendingStudents ?? 0} student submission(s) pending${overdueItems ? ` · ${overdueItems} overdue item(s)` : ''}${hwAgg?.draft ? ` · ${hwAgg.draft} draft(s)` : ''}`,
+        page: 'homework',
+      });
+    }
+    const asList = m4Fallback.data?.assessments ?? null;
+    if (
+      isAcademicsRole &&
+      (data.assessments_awaiting_approval !== undefined ||
+        data.assessments_awaiting_publication !== undefined ||
+        asList)
+    ) {
+      const awaitingApproval =
+        data.assessments_awaiting_approval ??
+        asList?.filter((a) => a.status === 'submitted').length ??
+        0;
+      const awaitingPublish =
+        data.assessments_awaiting_publication ??
+        asList?.filter((a) => a.status === 'approved').length ??
+        0;
+      cards.push({
+        label: 'Marks awaiting action',
+        value: `${awaitingApproval + awaitingPublish} assessment(s)`,
+        hint: `${awaitingApproval} awaiting approval · ${awaitingPublish} awaiting publish`,
+        page: 'marks',
+      });
+    }
     if (data.upcoming_events_count !== undefined)
       cards.push({
         label: 'Upcoming events',

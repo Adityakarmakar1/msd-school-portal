@@ -161,12 +161,14 @@ export function StatusPill({ status }: { status?: string | null }) {
   if (!status) return <span className="text-secondary">—</span>;
   const s = status.toLowerCase();
   const cls =
-    s === 'active' || s === 'ok' || s === 'published' || s === 'present' || s === 'submitted'
+    s === 'active' || s === 'ok' || s === 'published' || s === 'present' || s === 'submitted' ||
+          s === 'approved' || s === 'completed' || s === 'done'
       ? 'bg-success/10 text-success border-success/30'
       : s === 'pending_activation' || s === 'pending' || s === 'draft' || s === 'duplicate' ||
           s === 'late' || s === 'scheduled' || s === 'not_started'
         ? 'bg-accentSurface text-accentText border-gold/40'
-        : s === 'disabled' || s === 'inactive' || s === 'error' || s === 'absent' || s === 'expired'
+        : s === 'disabled' || s === 'inactive' || s === 'error' || s === 'absent' || s === 'expired' ||
+          s === 'overdue'
           ? 'bg-danger/10 text-danger border-danger/30'
           : s === 'locked'
             ? 'bg-navy/10 text-navy border-navy/30'

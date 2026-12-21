@@ -332,6 +332,32 @@ export interface RoleDashboard {
   attendance_sections?: SectionDay[];
   notices?: { published: number; drafts: number };
   upcoming_events_count?: number;
+  // M4 aggregates (admin/principal only, when the backend provides them)
+  homework?: {
+    draft?: number;
+    published?: number;
+    archived?: number;
+    pending?: number;
+    overdue?: number;
+  };
+  assessments_awaiting_approval?: number;
+  assessments_awaiting_publication?: number;
+  marks?: {
+    draft?: number;
+    submitted?: number;
+    approved?: number;
+    published?: number;
+    awaiting_approval?: number;
+    awaiting_publish?: number;
+  };
+  assessments?: {
+    draft?: number;
+    submitted?: number;
+    approved?: number;
+    published?: number;
+    awaiting_approval?: number;
+    awaiting_publish?: number;
+  };
 }
 
 export type AdminPage =
@@ -343,6 +369,197 @@ export type AdminPage =
   | 'academics'
   | 'timetable'
   | 'attendance'
+  | 'homework'
+  | 'marks'
+  | 'report-cards'
   | 'notices'
   | 'calendar'
   | 'audit';
+
+/* ---------- M4: homework, assessments/marks, report cards, grade bands ----------
+ * Normalised shapes produced by the adapter in lib/api.ts (m4Api), which maps
+ * the backend payloads onto these fields. Pages only consume these types. */
+
+export type HomeworkStatus = 'draft' | 'published' | 'archived' | string;
+export type HomeworkCompletionStatus =
+  | 'pending'
+  | 'submitted'
+  | 'completed'
+  | 'returned'
+  | 'overdue'
+  | string;
+
+export interface HomeworkCounts {
+  total: number;
+  completed: number;
+  submitted: number;
+  pending: number;
+  overdue: number;
+}
+
+export interface Homework {
+  id: string;
+  title: string;
+  description: string | null;
+  section_id: string | null;
+  section: string | null;
+  grade: string | null;
+  subject_id: string | null;
+  subject: string | null;
+  teacher: string | null;
+  status: HomeworkStatus;
+  due_at: string | null;
+  submission_type: string | null;
+  attachments_status: string | null;
+  is_overdue: boolean;
+  counts: HomeworkCounts | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface HomeworkStudentStatus {
+  student_id: string;
+  display_name: string;
+  admission_no: string | null;
+  status: HomeworkCompletionStatus;
+  submitted_at: string | null;
+  is_overdue: boolean;
+  feedback: string | null;
+}
+
+export interface HomeworkDetail extends Homework {
+  students: HomeworkStudentStatus[];
+}
+
+export interface HomeworkPayload {
+  title: string;
+  description?: string;
+  section_id: string;
+  subject_id: string;
+  /** YYYY-MM-DD (backend due_date). */
+  due_date: string;
+  submission_type?: 'offline' | 'text';
+  publish?: boolean;
+}
+
+export interface AssessmentType {
+  id: string;
+  name: string;
+  code: string | null;
+  is_demo: boolean;
+  status: string | null;
+}
+
+export type AssessmentStatus = 'draft' | 'submitted' | 'approved' | 'published' | string;
+
+export interface Assessment {
+  id: string;
+  title: string;
+  section_id: string | null;
+  section: string | null;
+  grade: string | null;
+  subject_id: string | null;
+  subject: string | null;
+  term_id: string | null;
+  term: string | null;
+  max_marks: number;
+  assessment_type_id: string | null;
+  assessment_type: string | null;
+  return_remarks: string | null;
+  publication_version: number | null;
+  status: AssessmentStatus;
+  assessment_date: string | null;
+  entered_count: number | null;
+  total_students: number | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface MarkEntry {
+  student_id: string;
+  display_name: string;
+  admission_no: string | null;
+  marks_obtained: number | null;
+  is_absent: boolean;
+  is_exempt: boolean;
+  grade: string | null;
+  remarks: string | null;
+}
+
+export interface AssessmentDetail extends Assessment {
+  marks: MarkEntry[];
+}
+
+export interface AssessmentPayload {
+  title: string;
+  section_id: string;
+  subject_id: string;
+  assessment_type_id: string;
+  term_id?: string;
+  max_marks: number;
+  assessment_date?: string;
+}
+
+export interface MarkInput {
+  student_id: string;
+  marks_obtained: number | null;
+  is_absent: boolean;
+  is_exempt?: boolean;
+}
+
+export interface MarkVersion {
+  id: string;
+  version: number | string | null;
+  status: string | null;
+  reason: string | null;
+  changed_by: string | null;
+  created_at: string | null;
+  summary: string | null;
+}
+
+export interface ReportCardSubject {
+  subject: string;
+  assessment: string | null;
+  marks_obtained: number | null;
+  max_marks: number | null;
+  percentage: number | null;
+  grade: string | null;
+  is_absent: boolean;
+  is_exempt: boolean;
+  absent_count: number;
+  exempt_count: number;
+}
+
+export interface ReportCard {
+  student_id: string;
+  display_name: string;
+  admission_no: string | null;
+  section: string | null;
+  grade: string | null;
+  term_id: string | null;
+  term: string | null;
+  subjects: ReportCardSubject[];
+  total_obtained: number | null;
+  total_max: number | null;
+  percentage: number | null;
+  overall_grade: string | null;
+  attendance_percentage: number | null;
+  attendance_present: number | null;
+  attendance_total: number | null;
+  remarks: string | null;
+  generated_at: string | null;
+  grade_bands_are_demo: boolean;
+  grade_bands_note: string | null;
+  rank_status: string | null;
+  published_assessments: number | null;
+}
+
+export interface GradeBand {
+  id: string | null;
+  grade: string;
+  min_percentage: number;
+  max_percentage: number;
+  remark: string | null;
+  is_demo: boolean;
+  status: string | null;
+}

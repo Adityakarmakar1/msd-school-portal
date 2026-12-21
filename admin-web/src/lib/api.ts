@@ -114,6 +114,7 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+  put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),
 };
 
@@ -225,3 +226,350 @@ export function fmtDateKolkata(iso?: string | null): string {
     year: 'numeric',
   });
 }
+
+/* ---------- M4 API (homework / assessments+marks / report cards) ----------
+ * Endpoints per backend modules homework.py + assessments.py (M4 contract):
+ *   GET/POST /homework, GET/PATCH /homework/{id}, POST .../publish|archive
+ *   GET/POST /assessments, GET /assessments/{id}, PUT .../marks,
+ *   POST .../submit-review|approve|return|publish|corrections,
+ *   GET .../versions, GET /assessment-types,
+ *   GET /report-cards/students/{id}?term_id=,
+ *   GET/POST /admin/grade-bands, PATCH /admin/grade-bands/{id}
+ * Accounts is 403 on every academic surface; principal is read-only.
+ * Responses are normalised onto lib/types.ts shapes for the pages. */
+
+import type {
+  Assessment,
+  AssessmentDetail,
+  AssessmentPayload,
+  AssessmentType,
+  GradeBand,
+  Homework,
+  HomeworkDetail,
+  HomeworkPayload,
+  MarkEntry,
+  MarkInput,
+  MarkVersion,
+  ReportCard,
+} from './types';
+
+type Raw = Record<string, unknown>;
+
+function asRaw(v: unknown): Raw {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : {};
+}
+
+function pick(obj: Raw, keys: string[]): unknown {
+  for (const k of keys) {
+    if (obj[k] !== undefined && obj[k] !== null) return obj[k];
+  }
+  return null;
+}
+
+function str(obj: Raw, keys: string[]): string | null {
+  const v = pick(obj, keys);
+  return v === null ? null : String(v);
+}
+
+function num(obj: Raw, keys: string[]): number | null {
+  const v = pick(obj, keys);
+  if (v === null) return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function bool(obj: Raw, keys: string[]): boolean {
+  const v = pick(obj, keys);
+  return v === true || v === 'true' || v === 1;
+}
+
+function listOf(data: unknown, keys: string[]): Raw[] {
+  if (Array.isArray(data)) return data.map(asRaw);
+  const obj = asRaw(data);
+  for (const k of keys) {
+    if (Array.isArray(obj[k])) return (obj[k] as unknown[]).map(asRaw);
+  }
+  return [];
+}
+
+function normalizeHomework(raw: Raw): Homework {
+  const completion = asRaw(raw.completion);
+  const hasCounts = Object.keys(completion).length > 0;
+  return {
+    id: str(raw, ['id']) ?? '',
+    title: str(raw, ['title']) ?? '(untitled homework)',
+    description: str(raw, ['description']),
+    section_id: str(raw, ['section_id']),
+    section: str(raw, ['section']),
+    grade: str(raw, ['grade']),
+    subject_id: str(raw, ['subject_id']),
+    subject: str(raw, ['subject']),
+    teacher: str(raw, ['teacher']),
+    status: str(raw, ['status']) ?? 'draft',
+    due_at: str(raw, ['due_date']),
+    submission_type: str(raw, ['submission_type']),
+    attachments_status: str(raw, ['attachments_status']),
+    is_overdue: bool(raw, ['is_overdue']),
+    counts: hasCounts
+      ? {
+          total: num(completion, ['total']) ?? 0,
+          completed: num(completion, ['done', 'completed']) ?? 0,
+          submitted: 0,
+          pending: num(completion, ['pending']) ?? 0,
+          overdue: num(completion, ['overdue']) ?? 0,
+        }
+      : null,
+    created_at: str(raw, ['created_at']),
+    updated_at: str(raw, ['updated_at']),
+  };
+}
+
+function normalizeHomeworkDetail(raw: Raw): HomeworkDetail {
+  const base = normalizeHomework(raw);
+  const students = listOf(raw, ['students']).map((s) => {
+    const status = str(s, ['status']) ?? 'pending';
+    return {
+      student_id: str(s, ['student_id']) ?? '',
+      display_name: str(s, ['display_name']) ?? '—',
+      admission_no: str(s, ['admission_no']),
+      status,
+      submitted_at: str(s, ['submitted_at', 'done_at']),
+      is_overdue: bool(s, ['is_overdue']),
+      feedback: null,
+    };
+  });
+  return { ...base, students };
+}
+
+function normalizeMark(raw: Raw): MarkEntry {
+  const state = (str(raw, ['state']) ?? '').toLowerCase();
+  return {
+    student_id: str(raw, ['student_id']) ?? '',
+    display_name: str(raw, ['display_name']) ?? '—',
+    admission_no: str(raw, ['admission_no']),
+    marks_obtained: num(raw, ['marks_obtained']),
+    is_absent: bool(raw, ['absent']) || state === 'absent',
+    is_exempt: bool(raw, ['exempt']) || state === 'exempt',
+    grade: str(raw, ['grade']),
+    remarks: null,
+  };
+}
+
+function normalizeAssessment(raw: Raw): Assessment {
+  const term = asRaw(raw.term);
+  const summary = asRaw(raw.entry_summary);
+  return {
+    id: str(raw, ['id']) ?? '',
+    title: str(raw, ['title']) ?? '(untitled assessment)',
+    section_id: str(raw, ['section_id']),
+    section: str(raw, ['section']),
+    grade: str(raw, ['grade']),
+    subject_id: str(raw, ['subject_id']),
+    subject: str(raw, ['subject']),
+    term_id: str(raw, ['term_id']) ?? str(term, ['id']),
+    term: str(term, ['name']),
+    assessment_type_id: str(raw, ['assessment_type_id']),
+    assessment_type: str(raw, ['assessment_type']),
+    return_remarks: str(raw, ['return_remarks']),
+    publication_version: num(raw, ['publication_version']),
+    max_marks: num(raw, ['max_marks']) ?? 0,
+    status: str(raw, ['status']) ?? 'draft',
+    assessment_date: str(raw, ['assessment_date']),
+    entered_count: num(summary, ['entered']),
+    total_students: num(summary, ['total_students']),
+    created_at: str(raw, ['created_at']),
+    updated_at: str(raw, ['updated_at']),
+  };
+}
+
+function normalizeAssessmentDetail(raw: Raw): AssessmentDetail {
+  const base = normalizeAssessment(raw);
+  const marks = listOf(raw, ['marks']).map(normalizeMark);
+  return {
+    ...base,
+    marks,
+    entered_count:
+      base.entered_count ??
+      marks.filter((m) => m.marks_obtained !== null || m.is_absent || m.is_exempt).length,
+    total_students: base.total_students ?? marks.length,
+  };
+}
+
+function normalizeReportCard(data: unknown): ReportCard {
+  const raw = asRaw(data);
+  const term = asRaw(raw.term);
+  const attendance = asRaw(raw.attendance);
+  const present = num(attendance, ['present']);
+  const late = num(attendance, ['late']);
+  const subjects = listOf(raw, ['subjects']).map((s) => {
+    const assessments = listOf(s, ['assessments']);
+    const absentCount = num(s, ['absent_count']) ?? 0;
+    const exemptCount = num(s, ['exempt_count']) ?? 0;
+    const marksObtained = num(s, ['marks_obtained']);
+    return {
+      subject: str(s, ['subject']) ?? '—',
+      assessment:
+        assessments.map((a) => str(a, ['title'])).filter(Boolean).join(', ') || null,
+      marks_obtained: marksObtained,
+      max_marks: num(s, ['max_marks']),
+      percentage: num(s, ['percentage']),
+      grade: str(s, ['grade']),
+      // A subject with no scored assessment is absent/exempt-only; the
+      // backend keeps marks null (absent is distinct from zero).
+      is_absent: marksObtained === null && absentCount > 0,
+      is_exempt: marksObtained === null && absentCount === 0 && exemptCount > 0,
+      absent_count: absentCount,
+      exempt_count: exemptCount,
+    };
+  });
+  return {
+    student_id: str(raw, ['student_id']) ?? '',
+    display_name: str(raw, ['display_name']) ?? '—',
+    admission_no: str(raw, ['admission_no']),
+    section: str(raw, ['section']),
+    grade: str(raw, ['grade']),
+    term_id: str(term, ['id']),
+    term: str(term, ['name']),
+    subjects,
+    total_obtained: num(raw, ['total_marks_obtained']),
+    total_max: num(raw, ['total_max_marks']),
+    percentage: num(raw, ['overall_percentage']),
+    overall_grade: str(raw, ['overall_grade']),
+    attendance_percentage: num(raw, ['attendance_percentage']) ?? num(attendance, ['percentage']),
+    attendance_present: present !== null ? present + (late ?? 0) : null,
+    attendance_total: num(attendance, ['total', 'denominator']),
+    remarks: null,
+    generated_at: str(raw, ['generated_at']),
+    grade_bands_are_demo: bool(raw, ['grade_bands_are_demo']),
+    grade_bands_note: str(raw, ['grade_bands_note']),
+    rank_status: str(raw, ['rank_status']),
+    published_assessments: num(raw, ['published_assessments']),
+  };
+}
+
+function normalizeGradeBand(raw: Raw): GradeBand {
+  return {
+    id: str(raw, ['id']),
+    grade: str(raw, ['grade_label', 'grade']) ?? '—',
+    min_percentage: num(raw, ['min_percentage']) ?? 0,
+    max_percentage: num(raw, ['max_percentage']) ?? 0,
+    remark: null,
+    is_demo: bool(raw, ['is_demo']),
+    status: str(raw, ['status']),
+  };
+}
+
+function markPayload(marks: MarkInput[]) {
+  return {
+    marks: marks.map((m) => ({
+      student_id: m.student_id,
+      // Absent/exempt must carry null marks (backend 422 otherwise).
+      marks_obtained: m.is_absent || m.is_exempt ? null : m.marks_obtained,
+      absent: m.is_absent,
+      exempt: Boolean(m.is_exempt),
+    })),
+  };
+}
+
+export const m4Api = {
+  /* Homework */
+  homeworkList: async (filters: { section_id?: string; subject_id?: string; status?: string }) => {
+    const data = await api.get<unknown>(`/homework${qs(filters)}`);
+    return listOf(data, ['homework']).map(normalizeHomework);
+  },
+  homeworkDetail: async (id: string) =>
+    normalizeHomeworkDetail(asRaw(await api.get<unknown>(`/homework/${id}`))),
+  createHomework: async (payload: HomeworkPayload) =>
+    normalizeHomeworkDetail(asRaw(await api.post<unknown>('/homework', payload))),
+  updateHomework: async (
+    id: string,
+    payload: Partial<Pick<HomeworkPayload, 'title' | 'description' | 'due_date' | 'submission_type'>>,
+  ) => normalizeHomeworkDetail(asRaw(await api.patch<unknown>(`/homework/${id}`, payload))),
+  publishHomework: async (id: string) =>
+    normalizeHomeworkDetail(asRaw(await api.post<unknown>(`/homework/${id}/publish`))),
+  archiveHomework: async (id: string) =>
+    normalizeHomeworkDetail(asRaw(await api.post<unknown>(`/homework/${id}/archive`))),
+
+  /* Assessments + marks workflow */
+  assessmentTypes: async (): Promise<AssessmentType[]> => {
+    const data = await api.get<unknown>('/assessment-types');
+    return listOf(data, ['assessment_types']).map((t) => ({
+      id: str(t, ['id']) ?? '',
+      name: str(t, ['name']) ?? '—',
+      code: str(t, ['code']),
+      is_demo: bool(t, ['is_demo']),
+      status: str(t, ['status']),
+    }));
+  },
+  assessmentList: async (filters: { section_id?: string; status?: string; term_id?: string }) => {
+    const data = await api.get<unknown>(`/assessments${qs(filters)}`);
+    return listOf(data, ['assessments']).map(normalizeAssessment);
+  },
+  assessmentDetail: async (id: string) =>
+    normalizeAssessmentDetail(asRaw(await api.get<unknown>(`/assessments/${id}`))),
+  createAssessment: async (payload: AssessmentPayload) =>
+    normalizeAssessmentDetail(asRaw(await api.post<unknown>('/assessments', payload))),
+  saveMarks: async (id: string, marks: MarkInput[]) =>
+    normalizeAssessmentDetail(
+      asRaw(await api.put<unknown>(`/assessments/${id}/marks`, markPayload(marks))),
+    ),
+  submitAssessment: async (id: string) =>
+    normalizeAssessmentDetail(
+      asRaw(await api.post<unknown>(`/assessments/${id}/submit-review`)),
+    ),
+  approveAssessment: async (id: string) =>
+    normalizeAssessmentDetail(asRaw(await api.post<unknown>(`/assessments/${id}/approve`))),
+  returnAssessment: async (id: string, remarks: string) =>
+    normalizeAssessmentDetail(
+      asRaw(await api.post<unknown>(`/assessments/${id}/return`, { remarks })),
+    ),
+  publishAssessment: async (id: string) =>
+    normalizeAssessmentDetail(asRaw(await api.post<unknown>(`/assessments/${id}/publish`))),
+  correctMarks: async (id: string, reason: string, marks: MarkInput[]) =>
+    normalizeAssessmentDetail(
+      asRaw(
+        await api.post<unknown>(`/assessments/${id}/corrections`, {
+          reason,
+          ...markPayload(marks),
+        }),
+      ),
+    ),
+  assessmentVersions: async (id: string): Promise<MarkVersion[]> => {
+    const data = await api.get<unknown>(`/assessments/${id}/versions`);
+    return listOf(data, ['versions']).map((v) => ({
+      id: '',
+      version: num(v, ['version']),
+      status: bool(v, ['is_correction']) ? 'correction' : 'published',
+      reason: str(v, ['correction_reason']),
+      changed_by: str(v, ['published_by']),
+      created_at: str(v, ['published_at']),
+      summary: null,
+    }));
+  },
+
+  /* Report cards + grade bands */
+  reportCard: async (studentId: string, termId?: string) =>
+    normalizeReportCard(
+      await api.get<unknown>(`/report-cards/students/${studentId}${qs({ term_id: termId })}`),
+    ),
+  gradeBands: async (): Promise<{ bands: GradeBand[]; areDemo: boolean }> => {
+    const data = asRaw(await api.get<unknown>('/admin/grade-bands'));
+    return {
+      bands: listOf(data, ['grade_bands'])
+        .map(normalizeGradeBand)
+        .sort((a, b) => b.min_percentage - a.min_percentage),
+      areDemo: bool(data, ['grade_bands_are_demo']),
+    };
+  },
+  /** Bands are individual rows: PATCH each changed band (admin only). */
+  updateGradeBands: async (bands: GradeBand[]): Promise<void> => {
+    for (const b of bands) {
+      if (!b.id) continue;
+      await api.patch(`/admin/grade-bands/${b.id}`, {
+        grade_label: b.grade,
+        min_percentage: b.min_percentage,
+        max_percentage: b.max_percentage,
+      });
+    }
+  },
+};

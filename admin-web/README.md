@@ -1,7 +1,7 @@
-# MSD School Portal — Admin Web (M2)
+# MSD School Portal — Admin Web (M4)
 
 Desktop admin console for school staff, built against
-[`../docs/M2_API_CONTRACT.md`](../docs/M2_API_CONTRACT.md). React + TypeScript +
+[`../docs/M2_API_CONTRACT.md`](../docs/M2_API_CONTRACT.md), M3 and M4 contracts in `../docs/`. React + TypeScript +
 Vite + Tailwind, small hand-rolled components (no UI kit). **Synthetic/demo
 data only** — no real student records, no secrets in this app.
 
@@ -85,9 +85,20 @@ School Admin.
   selector; `403` (e.g. Accounts) renders a clear "not available for your
   role" state instead of an error.
 
-Sidebar also shows **Attendance (M3)**, **Notices (M3)** and **Fees (M5)** as
-disabled "later milestone" items — they are not built and do nothing. Every
-screen has loading / empty / error states; there are no dummy buttons.
+M3 added **Attendance**, **Notices** and **Calendar**; M4 adds **Homework**
+(list/filter by section/subject/status, completion counts, overdue flags,
+per-student done/pending roster, create/edit/publish/archive), **Marks**
+(assessments draft → submitted → approved → published, marks grid with
+0–max validation and absent/exempt toggles, submit/approve/return/publish
+with confirmations, reason-required corrections to published marks, version
+history) and **Report Cards** (student + term picker, subject totals/%/grade,
+attendance %, print-friendly layout via a print stylesheet, demo-labelled
+grade-band configuration with admin editing). Dashboard cards for homework
+completion and marks awaiting approval/publish click through to those pages.
+Homework/Marks/Report Cards are hidden for Accounts (backend 403) and
+read-only for Principal. **Fees (M5)** remains a disabled "later milestone"
+item. Every screen has loading / empty / error states; there are no dummy
+buttons.
 
 Design: 240px navy (`#102A42`) sidebar, 64px toolbar, gold (`#D89A15`,
 gradient `#F4BA35→#D89A15`) primary actions, Roboto/system sans, dense
