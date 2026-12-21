@@ -1,7 +1,6 @@
 package `in`.msdpublicschool.portal
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,14 +25,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.FamilyRestroom
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
@@ -43,11 +41,12 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,14 +60,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,8 +77,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import `in`.msdpublicschool.portal.designsystem.MsdAttendanceRing
-import `in`.msdpublicschool.portal.designsystem.MsdAvatarInitials
 import `in`.msdpublicschool.portal.designsystem.MsdCard
 import `in`.msdpublicschool.portal.designsystem.MsdChip
 import `in`.msdpublicschool.portal.designsystem.MsdContextSelector
@@ -94,87 +91,49 @@ import `in`.msdpublicschool.portal.designsystem.MsdRadius
 import `in`.msdpublicschool.portal.designsystem.MsdSecondaryButton
 import `in`.msdpublicschool.portal.designsystem.MsdSectionTitle
 import `in`.msdpublicschool.portal.designsystem.MsdSpacing
-import `in`.msdpublicschool.portal.designsystem.MsdStatusPill
 import `in`.msdpublicschool.portal.designsystem.MsdTheme
 import `in`.msdpublicschool.portal.designsystem.MsdThemeTokens
 import `in`.msdpublicschool.portal.designsystem.PillTone
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-enum class Role(val label: String) { Student("Student"), Parent("Parent"), Teacher("Teacher") }
-enum class ThemeMode { System, Light, Dark }
-private enum class Stage { Splash, SignIn, RoleSelect, Shell }
+const val APP_VERSION = "0.3.0-m3"
 
 @Composable
 fun MsdApp() {
-    var themeMode by remember { mutableStateOf(ThemeMode.System) }
-    var reduceMotion by remember { mutableStateOf(false) }
-    var glassEnabled by remember { mutableStateOf(true) }
-    val dark = when (themeMode) {
+    val context = LocalContext.current
+    val state = remember { PortalState(context) }
+    val dark = when (state.themeMode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    MsdTheme(darkTheme = dark, reduceMotion = reduceMotion, glassEnabled = glassEnabled) {
-        var stage by remember { mutableStateOf(Stage.Splash) }
-        var role by remember { mutableStateOf(Role.Student) }
-        when (stage) {
-            Stage.Splash -> SplashScreen(onDone = { stage = Stage.SignIn })
-            Stage.SignIn -> SignInScreen(onSignedIn = { stage = Stage.RoleSelect })
-            Stage.RoleSelect -> RoleSelectScreen(
-                onBack = { stage = Stage.SignIn },
-                onSelect = { role = it; stage = Stage.Shell },
-            )
-            Stage.Shell -> RoleShell(
-                role = role,
-                themeMode = themeMode,
-                onThemeMode = { themeMode = it },
-                reduceMotion = reduceMotion,
-                onReduceMotion = { reduceMotion = it },
-                glassEnabled = glassEnabled,
-                onGlassEnabled = { glassEnabled = it },
-                onSwitchRole = { stage = Stage.RoleSelect },
-                onSignOut = { stage = Stage.SignIn },
-            )
+    MsdTheme(darkTheme = dark, reduceMotion = state.reduceMotion, glassEnabled = state.glassEnabled) {
+        when (state.stage) {
+            Stage.Splash -> SplashScreen(state)
+            Stage.SignIn -> SignInScreen(state)
+            Stage.RoleSelect -> RoleSelectScreen(state)
+            Stage.Shell -> RoleShell(state)
         }
     }
 }
 
-/** Official logo, unmodified, always inside a white rounded tile (it has a white background). */
 @Composable
-fun SchoolLogoTile(sizeDp: Int = 104) {
-    val colors = MsdThemeTokens.colors
-    Box(
-        Modifier
-            .size(sizeDp.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(androidx.compose.ui.graphics.Color.White)
-            .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
-            .padding(8.dp)
-            .semantics { contentDescription = "MSD Public School logo" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painterResource(R.drawable.school_logo),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit,
-        )
-    }
-}
-
-@Composable
-private fun SplashScreen(onDone: () -> Unit) {
+private fun SplashScreen(state: PortalState) {
     val colors = MsdThemeTokens.colors
     val reduce = MsdThemeTokens.reduceMotion
     LaunchedEffect(Unit) {
-        delay(if (reduce) 600 else 1600)
-        onDone()
+        val started = System.currentTimeMillis()
+        val restored = state.restoreSession()
+        val minShow = if (reduce) 500 else 1300
+        val elapsed = System.currentTimeMillis() - started
+        if (elapsed < minShow) delay(minShow - elapsed)
+        state.stage = if (restored) Stage.RoleSelect else Stage.SignIn
     }
     Box(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(colors.header, colors.headerDeep)))
-            .clickable { onDone() }
             .statusBarsPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -182,34 +141,72 @@ private fun SplashScreen(onDone: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             SchoolLogoTile(116)
             Spacer(Modifier.height(24.dp))
-            Text(DemoData.schoolName, style = MaterialTheme.typography.headlineMedium, color = colors.headerText, textAlign = TextAlign.Center)
+            Text(
+                "MSD Public School",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.headerText, textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(6.dp))
             Text(
-                "${DemoData.schoolPlace}, ${DemoData.schoolRegion}",
+                "Student · Parent · Teacher portal",
                 style = MaterialTheme.typography.bodyLarge,
-                color = colors.headerMuted,
-                textAlign = TextAlign.Center,
+                color = colors.headerMuted, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
-            MsdDemoBadge()
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Demo slice for school review · synthetic data only",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.headerMuted,
-                textAlign = TextAlign.Center,
-            )
+            MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator(color = colors.headerText, modifier = Modifier.size(28.dp))
         }
     }
 }
 
 @Composable
-private fun SignInScreen(onSignedIn: () -> Unit) {
+private fun SignInScreen(state: PortalState) {
     val colors = MsdThemeTokens.colors
+    val scope = rememberCoroutineScope()
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var networkError by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var baseUrl by remember { mutableStateOf(state.store.baseUrl) }
+
+    fun attemptLogin() {
+        if (identifier.isBlank() || password.isBlank()) {
+            error = "Enter your ID and password."
+            networkError = false
+            return
+        }
+        busy = true
+        error = null
+        networkError = false
+        state.store.baseUrl = baseUrl
+        baseUrl = state.store.baseUrl
+        scope.launch {
+            try {
+                state.login(identifier, password)
+                password = ""
+                state.stage = Stage.RoleSelect
+            } catch (e: ApiException) {
+                error = if (e.status == 401) {
+                    "Invalid ID or password. Please check and try again."
+                } else {
+                    e.message
+                }
+            } catch (e: NetworkException) {
+                error = e.message
+                networkError = true
+                showAdvanced = true
+            } catch (e: Exception) {
+                error = e.message ?: "Sign-in failed. Please try again."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().background(colors.background).verticalScroll(rememberScrollState()),
     ) {
@@ -224,8 +221,8 @@ private fun SignInScreen(onSignedIn: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 SchoolLogoTile(88)
                 Spacer(Modifier.height(14.dp))
-                Text(DemoData.schoolName, style = MaterialTheme.typography.titleLarge, color = colors.headerText)
-                Text(DemoData.schoolPlace, style = MaterialTheme.typography.bodyMedium, color = colors.headerMuted)
+                Text("MSD Public School", style = MaterialTheme.typography.titleLarge, color = colors.headerText)
+                Text("School portal", style = MaterialTheme.typography.bodyMedium, color = colors.headerMuted)
             }
         }
         Column(Modifier.padding(horizontal = MsdSpacing.gutter, vertical = 24.dp)) {
@@ -233,19 +230,24 @@ private fun SignInScreen(onSignedIn: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text("Access your school account", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
             Spacer(Modifier.height(12.dp))
-            MsdDemoBadge()
+            MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.height(8.dp))
             Text(
-                "Demo only: enter any ID and password. No real account is checked and nothing is sent anywhere.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
+                "Sign-in is checked by the school server. Demo accounts use synthetic data only.",
+                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
             )
+            if (state.signInNotice != null) {
+                Spacer(Modifier.height(12.dp))
+                MsdCard {
+                    Text(state.signInNotice!!, style = MaterialTheme.typography.bodyMedium, color = colors.warningText)
+                }
+            }
             Spacer(Modifier.height(20.dp))
             MsdField(
                 label = "Admission No. / Staff ID / Username",
                 value = identifier,
                 onValueChange = { identifier = it; error = null },
-                placeholder = "e.g. DEMO-1042",
+                placeholder = "e.g. student@demo.msd",
                 leadingIcon = Icons.Outlined.Person,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
@@ -271,25 +273,63 @@ private fun SignInScreen(onSignedIn: () -> Unit) {
             if (error != null) {
                 Spacer(Modifier.height(12.dp))
                 Text(error!!, style = MaterialTheme.typography.bodyMedium, color = colors.error)
+                if (networkError) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Hint: on the Android emulator the server address is " +
+                            "http://10.0.2.2:8000. On a physical phone, use your laptop's " +
+                            "Wi-Fi IP address (for example http://192.168.1.10:8000) with the " +
+                            "backend running on the same Wi-Fi.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
             MsdPrimaryButton(
-                text = "Login (demo)",
-                onClick = {
-                    if (identifier.isBlank() || password.isBlank()) {
-                        error = "Enter an ID and password to continue the demo."
-                    } else {
-                        onSignedIn()
-                    }
-                },
+                text = if (busy) "Signing in…" else "Sign in",
+                enabled = !busy,
+                onClick = ::attemptLogin,
             )
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable { showAdvanced = !showAdvanced }
+                    .semantics { contentDescription = "Server settings" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Settings, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (showAdvanced) "Hide server settings" else "Server settings",
+                        style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                    )
+                }
+            }
+            if (showAdvanced) {
+                MsdField(
+                    label = "Server address",
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    placeholder = SessionStore.DEFAULT_BASE_URL,
+                    helper = "Emulator: http://10.0.2.2:8000 · Physical phone: laptop Wi-Fi IP, " +
+                        "e.g. http://192.168.1.10:8000 (same Wi-Fi, backend on --host 0.0.0.0).",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                )
+                Spacer(Modifier.height(10.dp))
+                MsdSecondaryButton("Save server address", onClick = {
+                    state.store.baseUrl = baseUrl
+                    baseUrl = state.store.baseUrl
+                    error = null
+                    networkError = false
+                })
+            }
             Spacer(Modifier.height(12.dp))
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "Forgot password? Available in the full app with school-issued accounts.",
+                    "Forgot password? Contact the school office to reset your account.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted,
-                    textAlign = TextAlign.Center,
+                    color = colors.textMuted, textAlign = TextAlign.Center,
                 )
             }
         }
@@ -297,10 +337,15 @@ private fun SignInScreen(onSignedIn: () -> Unit) {
 }
 
 @Composable
-private fun RoleSelectScreen(onBack: () -> Unit, onSelect: (Role) -> Unit) {
+private fun RoleSelectScreen(state: PortalState) {
     val colors = MsdThemeTokens.colors
-    var selected by remember { mutableStateOf(Role.Student) }
-    BackHandler { onBack() }
+    val scope = rememberCoroutineScope()
+    var selected by remember(state.activeRole, state.roles) {
+        mutableStateOf(state.activeRole?.takeIf { it in state.roles } ?: state.roles.firstOrNull())
+    }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
     Column(
         Modifier.fillMaxSize().background(colors.background).statusBarsPadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = MsdSpacing.gutter, vertical = 20.dp),
@@ -309,41 +354,85 @@ private fun RoleSelectScreen(onBack: () -> Unit, onSelect: (Role) -> Unit) {
             SchoolLogoTile(56)
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(DemoData.schoolName, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Text(DemoData.schoolPlace, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                Text("MSD Public School", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text(
+                    state.user?.let { "${it.displayName} · ${it.identifier}" } ?: "",
+                    style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                )
             }
         }
         Spacer(Modifier.height(28.dp))
         Text("Select your role", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
         Spacer(Modifier.height(6.dp))
         Text(
-            "In the full app, only roles granted by the school appear here. For this demo you can preview all three.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textSecondary,
+            "Only roles granted by the school to your account are shown.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
         )
         Spacer(Modifier.height(20.dp))
-        RoleCard(
-            icon = Icons.Outlined.School, title = "Student",
-            subtitle = "Attendance, timetable, homework, results and notices",
-            selected = selected == Role.Student,
-        ) { selected = Role.Student }
+        if (state.roles.isEmpty()) {
+            ErrorCard(
+                "No role has been granted to this account yet. Please contact the school office.",
+            )
+        } else {
+            state.roles.forEach { role ->
+                RoleCard(
+                    icon = roleIcon(role),
+                    title = roleLabel(role),
+                    subtitle = roleSubtitle(role),
+                    selected = selected == role,
+                ) { selected = role }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        if (error != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(error!!, style = MaterialTheme.typography.bodyMedium, color = colors.error)
+            Spacer(Modifier.height(8.dp))
+        }
         Spacer(Modifier.height(12.dp))
-        RoleCard(
-            icon = Icons.Outlined.FamilyRestroom, title = "Parent",
-            subtitle = "Your linked children's progress, attendance, fees and leave",
-            selected = selected == Role.Parent,
-        ) { selected = Role.Parent }
+        MsdPrimaryButton(
+            text = when {
+                busy -> "Continuing…"
+                selected != null -> "Continue as ${roleLabel(selected!!)}"
+                else -> "Continue"
+            },
+            enabled = !busy && selected != null,
+            onClick = {
+                val role = selected ?: return@MsdPrimaryButton
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        state.switchRole(role)
+                        state.stage = Stage.Shell
+                        state.loadDashboard()
+                    } catch (e: SessionExpiredException) {
+                        state.onSessionExpired()
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not switch role. Please retry."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        )
         Spacer(Modifier.height(12.dp))
-        RoleCard(
-            icon = Icons.Outlined.Groups, title = "Teacher",
-            subtitle = "Classes, attendance, homework and marks for assigned classes",
-            selected = selected == Role.Teacher,
-        ) { selected = Role.Teacher }
-        Spacer(Modifier.height(24.dp))
-        MsdPrimaryButton(text = "Continue as ${selected.label} (demo)", onClick = { onSelect(selected) })
+        MsdSecondaryButton("Sign out", onClick = {
+            scope.launch {
+                state.logout()
+                state.stage = Stage.SignIn
+            }
+        })
         Spacer(Modifier.height(12.dp))
-        MsdDemoBadge()
+        MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
     }
+}
+
+private fun roleIcon(role: String): ImageVector = when (role) {
+    "student" -> Icons.Outlined.School
+    "guardian" -> Icons.Outlined.FamilyRestroom
+    "teacher" -> Icons.Outlined.Groups
+    else -> Icons.Outlined.Person
 }
 
 @Composable
@@ -383,74 +472,80 @@ private fun RoleCard(icon: ImageVector, title: String, subtitle: String, selecte
     }
 }
 
-private fun navItems(role: Role): List<MsdNavItem> = when (role) {
-    Role.Student, Role.Parent -> listOf(
-        MsdNavItem("Home", Icons.Outlined.Home),
-        MsdNavItem("Academics", Icons.AutoMirrored.Outlined.MenuBook),
-        MsdNavItem("Fees", Icons.Outlined.AccountBalanceWallet),
-        MsdNavItem("More", Icons.Outlined.MoreHoriz),
-    )
-    Role.Teacher -> listOf(
+// ------------------------------------------------------------------- Shell
+
+private fun navItems(role: String?): List<MsdNavItem> = when (role) {
+    "teacher" -> listOf(
         MsdNavItem("Home", Icons.Outlined.Home),
         MsdNavItem("Classes", Icons.Outlined.Groups),
-        MsdNavItem("Tasks", Icons.Outlined.TaskAlt),
+        MsdNavItem("Notices", Icons.Outlined.Notifications),
+        MsdNavItem("More", Icons.Outlined.MoreHoriz),
+    )
+    else -> listOf(
+        MsdNavItem("Home", Icons.Outlined.Home),
+        MsdNavItem("Notices", Icons.Outlined.Notifications),
+        MsdNavItem("Calendar", Icons.Outlined.CalendarMonth),
         MsdNavItem("More", Icons.Outlined.MoreHoriz),
     )
 }
 
 @Composable
-private fun RoleShell(
-    role: Role,
-    themeMode: ThemeMode,
-    onThemeMode: (ThemeMode) -> Unit,
-    reduceMotion: Boolean,
-    onReduceMotion: (Boolean) -> Unit,
-    glassEnabled: Boolean,
-    onGlassEnabled: (Boolean) -> Unit,
-    onSwitchRole: () -> Unit,
-    onSignOut: () -> Unit,
-) {
+private fun RoleShell(state: PortalState) {
     val colors = MsdThemeTokens.colors
+    val scope = rememberCoroutineScope()
+    val role = state.activeRole
     var tab by remember(role) { mutableIntStateOf(0) }
-    var childIndex by remember { mutableIntStateOf(0) }
-    var demoDialog by remember { mutableStateOf<String?>(null) }
+    var route by remember(role) { mutableStateOf<Route?>(null) }
     var showChildSwitcher by remember { mutableStateOf(false) }
-    val child = DemoData.parentChildren[childIndex]
 
-    BackHandler(enabled = tab != 0) { tab = 0 }
+    LaunchedEffect(role) {
+        if (state.dashboard == null) state.loadDashboard()
+    }
+
+    BackHandler(enabled = route != null) { route = null }
+    BackHandler(enabled = route == null && tab != 0) { tab = 0 }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            when (tab) {
-                0 -> HomeTab(
-                    role = role,
-                    child = child,
-                    onSwitchChild = { showChildSwitcher = true },
-                    onGoTab = { tab = it },
-                    onDemoAction = { demoDialog = it },
-                )
-                1 -> when (role) {
-                    Role.Teacher -> TeacherClassesTab(onDemoAction = { demoDialog = it })
-                    Role.Student -> AcademicsTab(DemoData.student)
-                    Role.Parent -> AcademicsTab(child)
+            val currentRoute = route
+            if (currentRoute != null) {
+                when (currentRoute) {
+                    Route.Notices -> NoticesScreen(state) { route = Route.NoticeDetail(it) }
+                    is Route.NoticeDetail -> NoticeDetailScreen(state, currentRoute.notice) { route = Route.Notices }
+                    Route.Notifications -> NotificationsScreen(state) { route = null }
+                    Route.Calendar -> CalendarScreen(state)
+                    Route.AttendanceView -> AttendanceViewScreen(state) { route = null }
+                    is Route.Register -> RegisterScreen(
+                        state, currentRoute.sectionId, currentRoute.classLabel, currentRoute.date,
+                    ) { route = null }
+                    Route.Fees -> FeesScreen(state) { route = null }
+                    Route.Academics -> AcademicsScreen(state) { route = null }
                 }
-                2 -> when (role) {
-                    Role.Teacher -> TeacherTasksTab(onDemoAction = { demoDialog = it })
-                    Role.Student -> FeesTab(DemoData.student, isParent = false)
-                    Role.Parent -> FeesTab(child, isParent = true)
+            } else {
+                when (tab) {
+                    0 -> HomeTab(
+                        state = state,
+                        onRoute = { route = it },
+                        onTab = { tab = it },
+                        onSwitchChild = { showChildSwitcher = true },
+                    )
+                    1 -> if (role == "teacher") {
+                        TeacherClassesScreen(state) { section ->
+                            route = Route.Register(
+                                section.sectionId, section.classLabel,
+                                state.dashboard?.date ?: java.time.LocalDate.now().toString(),
+                            )
+                        }
+                    } else {
+                        NoticesScreen(state) { route = Route.NoticeDetail(it) }
+                    }
+                    2 -> if (role == "teacher") {
+                        NoticesScreen(state) { route = Route.NoticeDetail(it) }
+                    } else {
+                        CalendarScreen(state)
+                    }
+                    else -> MoreTab(state) { route = Route.Notifications }
                 }
-                else -> MoreTab(
-                    role = role,
-                    child = child,
-                    themeMode = themeMode,
-                    onThemeMode = onThemeMode,
-                    reduceMotion = reduceMotion,
-                    onReduceMotion = onReduceMotion,
-                    glassEnabled = glassEnabled,
-                    onGlassEnabled = onGlassEnabled,
-                    onSwitchRole = onSwitchRole,
-                    onSignOut = onSignOut,
-                )
             }
             Spacer(Modifier.height(110.dp))
         }
@@ -460,29 +555,37 @@ private fun RoleShell(
             MsdGlassBottomNav(
                 items = navItems(role),
                 selectedIndex = tab,
-                onSelect = { tab = it },
+                onSelect = { tab = it; route = null },
             )
         }
     }
 
     if (showChildSwitcher) {
+        val children = state.dashboard?.children ?: emptyList()
         AlertDialog(
             onDismissRequest = { showChildSwitcher = false },
-            title = { Text("My children (demo)") },
+            title = { Text("My children") },
             text = {
                 Column {
-                    DemoData.parentChildren.forEachIndexed { index, c ->
+                    children.forEach { child ->
                         MsdListRow(
-                            title = c.name,
-                            subtitle = "${c.classSection} · Adm. ${c.admissionId}",
+                            title = child.displayName,
+                            subtitle = "${child.classLabel} · Adm. ${child.admissionNo ?: "—"}",
                             icon = Icons.Outlined.School,
-                            pill = if (index == childIndex) "Selected" to PillTone.Accent else null,
-                            onClick = { childIndex = index; showChildSwitcher = false },
+                            pill = if (child.studentId == state.selectedChild?.studentId) {
+                                "Selected" to PillTone.Accent
+                            } else null,
+                            onClick = {
+                                // Atomic switch: every parent value reads from the
+                                // selected child block of the same dashboard payload.
+                                state.selectedChildId = child.studentId
+                                showChildSwitcher = false
+                            },
                         )
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "In the full app, only children verified and linked by the school appear here.",
+                        "Only children verified and linked by the school appear here.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -492,63 +595,77 @@ private fun RoleShell(
             },
         )
     }
-
-    if (demoDialog != null) {
-        AlertDialog(
-            onDismissRequest = { demoDialog = null },
-            title = { Text("Demo only") },
-            text = { Text(demoDialog!!) },
-            confirmButton = {
-                TextButton(onClick = { demoDialog = null }) { Text("Got it") }
-            },
-        )
-    }
 }
 
+// -------------------------------------------------------------------- Home
+
 @Composable
-private fun HomeHeader(name: String, contextLine: String, unread: Int = 2) {
+private fun HomeTab(
+    state: PortalState,
+    onRoute: (Route) -> Unit,
+    onTab: (Int) -> Unit,
+    onSwitchChild: () -> Unit,
+) {
     val colors = MsdThemeTokens.colors
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(colors.header, colors.headerDeep)))
-            .statusBarsPadding()
-            .padding(horizontal = MsdSpacing.gutter, vertical = 18.dp),
-    ) {
+    val scope = rememberCoroutineScope()
+    val role = state.activeRole
+    val dashboard = state.dashboard
+    val user = state.user
+
+    val contextLine = when (role) {
+        "student" -> dashboard?.student?.let {
+            "${it.classLabel} · Adm. ${it.admissionNo ?: "—"}"
+        } ?: "Student"
+        "guardian" -> "Parent · ${dashboard?.children?.size ?: 0} linked children"
+        "teacher" -> "Teacher · ${dashboard?.assignedSections?.size ?: 0} assigned sections"
+        else -> role?.let(::roleLabel) ?: ""
+    }
+    HomeHeader(
+        name = user?.displayName ?: "MSD Portal",
+        contextLine = contextLine,
+        unreadNotifications = dashboard?.unreadNotifications ?: 0,
+        onNotifications = { onRoute(Route.Notifications) },
+    )
+    ContentSheet {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsdAvatarInitials(name, 48)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Good morning", style = MaterialTheme.typography.bodySmall, color = colors.headerMuted)
-                Text(name, style = MaterialTheme.typography.titleLarge, color = colors.headerText)
-                Text(contextLine, style = MaterialTheme.typography.bodySmall, color = colors.headerMuted)
+            MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
+            Spacer(Modifier.width(8.dp))
+            Text(
+                dashboard?.date?.let { formatDate(it) } ?: "",
+                style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        RefreshRow("Your dashboard", state.loadingDashboard) {
+            scope.launch { state.loadDashboard() }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (state.dashboardCachedAt != null) {
+            OfflineBanner(state.dashboardCachedAt!!, state.dashboardError) {
+                scope.launch { state.loadDashboard() }
             }
-            Box {
-                IconButton(onClick = { /* badge is informational in demo; notices are on Home */ }) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications, $unread unread (demo)", tint = colors.headerText)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        when {
+            dashboard == null && state.loadingDashboard -> LoadingCard("Loading your dashboard…")
+            dashboard == null -> ErrorCard(
+                state.dashboardError ?: "Your dashboard is unavailable right now.",
+            ) { scope.launch { state.loadDashboard() } }
+            else -> {
+                when (role) {
+                    "student" -> StudentHome(state, dashboard, onRoute)
+                    "guardian" -> GuardianHome(state, dashboard, onRoute, onSwitchChild)
+                    "teacher" -> TeacherHome(state, dashboard, onRoute, onTab)
+                    else -> StaffHome(state, dashboard, onRoute)
                 }
-                Box(
-                    Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(colors.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("$unread", style = MaterialTheme.typography.labelMedium, color = colors.onPrimary, fontWeight = FontWeight.Bold)
-                }
+                Spacer(Modifier.height(12.dp))
+                LatestNoticesCard(dashboard) { onRoute(Route.NoticeDetail(it)) }
+                Spacer(Modifier.height(12.dp))
+                UpcomingEventsCard(dashboard) { onRoute(Route.Calendar) }
             }
         }
     }
-}
-
-@Composable
-private fun ContentSheet(content: @Composable () -> Unit) {
-    val colors = MsdThemeTokens.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 0.dp)
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .background(colors.background)
-            .padding(horizontal = MsdSpacing.gutter, vertical = 16.dp),
-    ) { content() }
 }
 
 @Composable
@@ -568,521 +685,460 @@ private fun MetricGrid(
 }
 
 @Composable
-private fun NoticesCard() {
+private fun StudentHome(state: PortalState, dashboard: Dashboard, onRoute: (Route) -> Unit) {
     val colors = MsdThemeTokens.colors
-    MsdCard {
-        Column {
-            MsdSectionTitle("Latest notices")
-            Spacer(Modifier.height(4.dp))
-            DemoData.notices.take(3).forEach { notice ->
-                MsdListRow(
-                    title = notice.title,
-                    subtitle = notice.meta,
-                    icon = Icons.Outlined.Notifications,
-                    pill = if (notice.isNew) "New" to PillTone.Warning else notice.category to PillTone.Info,
-                )
-            }
-            Text(
-                "Demo notices — in the full app these come from the school office.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-            )
-        }
+    val student = dashboard.student
+    if (student == null) {
+        EmptyCard(
+            Icons.Outlined.School, "Student record unavailable",
+            "Your student record could not be loaded. Please contact the school office if this continues.",
+        )
+        return
     }
+    val attendance = student.attendance
+    MetricGrid(
+        a = { m ->
+            MsdMetricCard(
+                Icons.Outlined.CheckCircle, "Attendance",
+                formatPercent(attendance?.percentage),
+                modifier = m,
+                caption = attendance?.let { "${it.present + it.late} of ${it.total} days" }
+                    ?: "No submitted days yet",
+                valueColor = colors.successText,
+                onClick = { onRoute(Route.AttendanceView) },
+            )
+        },
+        b = { m ->
+            MsdMetricCard(
+                Icons.Outlined.Notifications, "Notices",
+                "${dashboard.unreadNotices} unread",
+                modifier = m, caption = "Tap to open inbox",
+                onClick = { onRoute(Route.Notices) },
+            )
+        },
+        c = { m ->
+            MsdMetricCard(
+                Icons.AutoMirrored.Outlined.MenuBook, "Academics",
+                "Coming in M4",
+                modifier = m, caption = "Homework & results",
+                onClick = { onRoute(Route.Academics) },
+            )
+        },
+        d = { m ->
+            MsdMetricCard(
+                Icons.Outlined.AccountBalanceWallet, "Fees",
+                "Not enabled",
+                modifier = m, caption = "Fees arrive in M5 · read-only",
+                onClick = { onRoute(Route.Fees) },
+            )
+        },
+    )
+    Spacer(Modifier.height(16.dp))
+    TimetableCard("Today's timetable", student.todayTimetable)
 }
 
 @Composable
-private fun HomeTab(
-    role: Role,
-    child: ChildProfile,
+private fun GuardianHome(
+    state: PortalState,
+    dashboard: Dashboard,
+    onRoute: (Route) -> Unit,
     onSwitchChild: () -> Unit,
-    onGoTab: (Int) -> Unit,
-    onDemoAction: (String) -> Unit,
 ) {
     val colors = MsdThemeTokens.colors
-    when (role) {
-        Role.Student -> {
-            val s = DemoData.student
-            HomeHeader(s.name, "${s.classSection} · Adm. ${s.admissionId}")
-            ContentSheet {
-                MsdDemoBadge()
-                Spacer(Modifier.height(14.dp))
-                MetricGrid(
-                    a = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.CheckCircle, "Attendance", "${s.attendancePercent}%",
-                            modifier = m, caption = "${s.presentDays} of ${s.eligibleDays} days",
-                            valueColor = colors.successText, onClick = { onGoTab(1) },
-                        )
-                    },
-                    b = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.AccountBalanceWallet, "Fees due", rupees(s.totalDueRupees),
-                            modifier = m, caption = "Read-only for students", onClick = { onGoTab(2) },
-                        )
-                    },
-                    c = { m ->
-                        MsdMetricCard(
-                            Icons.AutoMirrored.Outlined.Assignment, "Homework", "${s.pendingHomework} pending",
-                            modifier = m, caption = "Tap to view", onClick = { onGoTab(1) },
-                        )
-                    },
-                    d = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.EmojiEvents, "Result", "${"%.1f".format(s.resultPercent)}%",
-                            modifier = m, caption = "Grade ${s.overallGrade} · demo", onClick = { onGoTab(1) },
-                        )
-                    },
-                )
-                Spacer(Modifier.height(16.dp))
-                MsdCard {
-                    Column {
-                        MsdSectionTitle("Today's timetable", actionText = "View all", onAction = { onGoTab(1) })
-                        DemoData.studentTimetable.take(3).forEach { p ->
-                            MsdListRow(
-                                title = "${p.label} · ${p.subject}",
-                                subtitle = "${p.time} · ${p.detail}",
-                                icon = Icons.Outlined.Schedule,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                NoticesCard()
-            }
-        }
-        Role.Parent -> {
-            HomeHeader(DemoData.parentName, "Parent · ${DemoData.parentChildren.size} linked children (demo)")
-            ContentSheet {
-                MsdDemoBadge()
-                Spacer(Modifier.height(14.dp))
-                MsdContextSelector(
-                    label = "My children",
-                    title = child.name,
-                    subtitle = "${child.classSection} · Adm. ${child.admissionId}",
-                    onClick = onSwitchChild,
-                )
-                Spacer(Modifier.height(14.dp))
-                MetricGrid(
-                    a = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.CheckCircle, "Attendance", "${child.attendancePercent}%",
-                            modifier = m, caption = "${child.presentDays} of ${child.eligibleDays} days",
-                            valueColor = colors.successText, onClick = { onGoTab(1) },
-                        )
-                    },
-                    b = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.AccountBalanceWallet, "Fees due", rupees(child.totalDueRupees),
-                            modifier = m, caption = child.name.substringBefore(" "), onClick = { onGoTab(2) },
-                        )
-                    },
-                    c = { m ->
-                        MsdMetricCard(
-                            Icons.AutoMirrored.Outlined.Assignment, "Homework", "${child.pendingHomework} pending",
-                            modifier = m, caption = "Tap to view", onClick = { onGoTab(1) },
-                        )
-                    },
-                    d = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.EmojiEvents, "Result", "${"%.1f".format(child.resultPercent)}%",
-                            modifier = m, caption = "Grade ${child.overallGrade} · demo", onClick = { onGoTab(1) },
-                        )
-                    },
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        MsdSecondaryButton("Apply for leave (demo)", onClick = {
-                            onDemoAction("Leave requests are not submitted in this demo. In the full app, the request goes to the school office for approval and then updates attendance.")
-                        })
-                    }
-                    Box(Modifier.weight(1f)) {
-                        MsdSecondaryButton("Book PTM (demo)", onClick = {
-                            onDemoAction("PTM booking is not active in this demo. In the full app, you would pick a teacher and an available time slot here.")
-                        })
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                NoticesCard()
-            }
-        }
-        Role.Teacher -> {
-            val pendingAttendance = DemoData.teacherClasses.count { it.attendanceStatus == "Pending" }
-            HomeHeader(DemoData.teacherName, "${DemoData.teacherSubject} Teacher · ${DemoData.teacherId}")
-            ContentSheet {
-                MsdDemoBadge()
-                Spacer(Modifier.height(14.dp))
-                MetricGrid(
-                    a = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.Groups, "Assigned classes", "${DemoData.teacherClasses.size}",
-                            modifier = m, caption = DemoData.teacherClasses.joinToString(", ") { it.classSection },
-                            onClick = { onGoTab(1) },
-                        )
-                    },
-                    b = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.Schedule, "Next lesson", "VIII – A",
-                            modifier = m, caption = "Mathematics · Room 12", onClick = { onGoTab(1) },
-                        )
-                    },
-                    c = { m ->
-                        MsdMetricCard(
-                            Icons.Outlined.CheckCircle, "Attendance", "$pendingAttendance pending",
-                            modifier = m, caption = "Classes to mark today",
-                            valueColor = colors.warningText, onClick = { onGoTab(2) },
-                        )
-                    },
-                    d = { m ->
-                        MsdMetricCard(
-                            Icons.AutoMirrored.Outlined.Assignment, "Grading", "${DemoData.teacherGradingPending} submissions",
-                            modifier = m, caption = "Awaiting review", onClick = { onGoTab(2) },
-                        )
-                    },
-                )
-                Spacer(Modifier.height(16.dp))
-                MsdCard {
-                    Column {
-                        MsdSectionTitle("My classes", actionText = "View all", onAction = { onGoTab(1) })
-                        DemoData.teacherClasses.forEach { c ->
-                            MsdListRow(
-                                title = "${c.classSection} · ${c.subject}",
-                                subtitle = "${c.students} students (demo)",
-                                icon = Icons.Outlined.Groups,
-                                pill = c.attendanceStatus to if (c.attendanceStatus == "Submitted") PillTone.Success else PillTone.Warning,
-                                showChevron = true,
-                                onClick = { onGoTab(1) },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                NoticesCard()
-            }
-        }
+    if (dashboard.children.isEmpty()) {
+        EmptyCard(
+            Icons.Outlined.FamilyRestroom, "No linked children",
+            "No child is linked to your account yet. Please contact the school office to link your child.",
+        )
+        return
     }
+    val child = state.selectedChild ?: dashboard.children.first()
+    MsdContextSelector(
+        label = "My children",
+        title = child.displayName,
+        subtitle = "${child.classLabel} · Adm. ${child.admissionNo ?: "—"}",
+        onClick = onSwitchChild,
+    )
+    Spacer(Modifier.height(14.dp))
+    val attendance = child.attendance
+    MetricGrid(
+        a = { m ->
+            MsdMetricCard(
+                Icons.Outlined.CheckCircle, "Attendance",
+                formatPercent(attendance?.percentage),
+                modifier = m,
+                caption = attendance?.let { "${it.present + it.late} of ${it.total} days" }
+                    ?: "No submitted days yet",
+                valueColor = colors.successText,
+                onClick = { onRoute(Route.AttendanceView) },
+            )
+        },
+        b = { m ->
+            MsdMetricCard(
+                Icons.Outlined.Notifications, "Notices",
+                "${dashboard.unreadNotices} unread",
+                modifier = m, caption = "Tap to open inbox",
+                onClick = { onRoute(Route.Notices) },
+            )
+        },
+        c = { m ->
+            MsdMetricCard(
+                Icons.AutoMirrored.Outlined.MenuBook, "Academics",
+                "Coming in M4",
+                modifier = m, caption = "Homework & results",
+                onClick = { onRoute(Route.Academics) },
+            )
+        },
+        d = { m ->
+            MsdMetricCard(
+                Icons.Outlined.AccountBalanceWallet, "Fees",
+                "Not enabled",
+                modifier = m, caption = "Fees arrive in M5",
+                onClick = { onRoute(Route.Fees) },
+            )
+        },
+    )
+    Spacer(Modifier.height(16.dp))
+    TimetableCard("${child.displayName.substringBefore(" ")}'s timetable today", child.todayTimetable)
 }
 
 @Composable
-private fun DetailHeader(title: String, subtitle: String? = null) {
+private fun TeacherHome(
+    state: PortalState,
+    dashboard: Dashboard,
+    onRoute: (Route) -> Unit,
+    onTab: (Int) -> Unit,
+) {
     val colors = MsdThemeTokens.colors
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(colors.header, colors.headerDeep)))
-            .statusBarsPadding()
-            .padding(horizontal = MsdSpacing.gutter, vertical = 16.dp),
-    ) {
-        Column {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = colors.headerText)
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.headerMuted)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AcademicsTab(child: ChildProfile) {
-    val colors = MsdThemeTokens.colors
-    DetailHeader("Academics", "${child.name} · ${child.classSection} (demo)")
-    ContentSheet {
-        MsdCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MsdAttendanceRing(child.attendancePercent)
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Attendance this term", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Present: ${child.presentDays} days", style = MaterialTheme.typography.bodyMedium, color = colors.successText)
-                    Text("Absent: ${child.absentDays} days", style = MaterialTheme.typography.bodyMedium, color = colors.error)
-                    Text("Approved leave: ${child.leaveDays} days", style = MaterialTheme.typography.bodyMedium, color = colors.warningText)
-                    Text(
-                        "Out of ${child.eligibleDays} eligible school days (demo).",
-                        style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        MsdCard {
-            Column {
-                MsdSectionTitle("Homework")
-                child.homework.forEach { hw ->
-                    MsdListRow(
-                        title = "${hw.subject} — ${hw.title}",
-                        subtitle = hw.dueLabel,
-                        icon = Icons.AutoMirrored.Outlined.Assignment,
-                        pill = hw.status to when (hw.status) {
-                            "Pending" -> PillTone.Warning
-                            "Submitted" -> PillTone.Info
-                            else -> PillTone.Success
-                        },
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        MsdCard {
-            Column {
-                MsdSectionTitle("Today's timetable")
-                DemoData.studentTimetable.forEach { p ->
-                    MsdListRow(
-                        title = "${p.label} · ${p.subject}",
-                        subtitle = "${p.time} · ${p.detail}",
-                        icon = Icons.Outlined.Schedule,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        MsdCard {
-            Column {
-                MsdSectionTitle(child.examName)
-                Text(
-                    "Overall ${"%.1f".format(child.resultPercent)}% · Grade ${child.overallGrade}",
-                    style = MaterialTheme.typography.titleMedium, color = colors.accentText,
-                )
-                Spacer(Modifier.height(8.dp))
-                child.subjects.forEach { s ->
-                    MsdListRow(
-                        title = s.subject,
-                        trailingText = "${s.marks} / ${s.maxMarks}",
-                        pill = s.grade to PillTone.Accent,
-                    )
-                }
-                Text(
-                    "Demo marks. In the full app, only results published by the school appear here.",
-                    style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeesTab(child: ChildProfile, isParent: Boolean) {
-    val colors = MsdThemeTokens.colors
-    DetailHeader("Fees", "${child.name} · ${child.classSection} · ${DemoData.termLabel}")
-    ContentSheet {
-        MsdCard {
-            Column {
-                Text("Total due", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                Text(rupees(child.totalDueRupees), style = MaterialTheme.typography.displayMedium, color = colors.textPrimary)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Billed ${rupees(child.totalBilledRupees)} · Paid ${rupees(child.totalPaidRupees)} (demo amounts)",
-                    style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        MsdCard {
-            Column {
-                MsdSectionTitle("Fee details")
-                child.feeItems.forEach { item ->
-                    MsdListRow(
-                        title = item.name,
-                        subtitle = rupees(item.amountRupees),
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        pill = if (item.paid) "Paid" to PillTone.Success else "Pending" to PillTone.Warning,
-                    )
-                }
-            }
-        }
+    MetricGrid(
+        a = { m ->
+            MsdMetricCard(
+                Icons.Outlined.Groups, "Assigned classes",
+                "${dashboard.assignedSections.size}",
+                modifier = m,
+                caption = dashboard.assignedSections.joinToString(", ") { it.classLabel }
+                    .ifBlank { "None assigned yet" },
+                onClick = { onTab(1) },
+            )
+        },
+        b = { m ->
+            MsdMetricCard(
+                Icons.Outlined.CheckCircle, "Attendance today",
+                if (dashboard.pendingAttendance.isEmpty()) "All submitted"
+                else "${dashboard.pendingAttendance.size} pending",
+                modifier = m,
+                caption = "Classes still to submit",
+                valueColor = if (dashboard.pendingAttendance.isEmpty()) colors.successText else colors.warningText,
+                onClick = { onTab(1) },
+            )
+        },
+        c = { m ->
+            MsdMetricCard(
+                Icons.Outlined.Schedule, "Lessons today",
+                "${dashboard.todayTimetable.size}",
+                modifier = m,
+                caption = dashboard.todayTimetable.firstOrNull()?.let {
+                    "First: ${it.subject} ${it.startTime}"
+                } ?: "No lessons today",
+                onClick = { onTab(1) },
+            )
+        },
+        d = { m ->
+            MsdMetricCard(
+                Icons.Outlined.Notifications, "Notices",
+                "${dashboard.unreadNotices} unread",
+                modifier = m, caption = "Tap to open inbox",
+                onClick = { onRoute(Route.Notices) },
+            )
+        },
+    )
+    if (dashboard.pendingAttendance.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
-        if (isParent) {
-            MsdPrimaryButton(
-                text = "Pay online — not enabled in demo",
-                onClick = {},
-                enabled = false,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Online payment switches on only after the school approves a payment gateway and settlement account. " +
-                    "In the full app, payment confirmation comes from the school's verified ledger — never from a redirect screen.",
-                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
-            )
-        } else {
-            MsdCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Student view is read-only. Fee payment is available to parents/guardians in the full app.",
-                        style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TeacherClassesTab(onDemoAction: (String) -> Unit) {
-    DetailHeader("My classes", "${DemoData.teacherName} · ${DemoData.teacherSubject} (demo)")
-    ContentSheet {
-        DemoData.teacherClasses.forEach { c ->
-            MsdCard(onClick = {
-                onDemoAction("Class roster for ${c.classSection} opens in the full app, limited to classes assigned to you by the school. This demo shows summary data only.")
-            }) {
-                Column {
-                    MsdListRow(
-                        title = "${c.classSection} · ${c.subject}",
-                        subtitle = "${c.students} students (demo roster)",
-                        icon = Icons.Outlined.Groups,
-                        pill = "Attendance ${c.attendanceStatus}" to
-                            if (c.attendanceStatus == "Submitted") PillTone.Success else PillTone.Warning,
-                        showChevron = true,
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
         MsdCard {
             Column {
-                MsdSectionTitle("Today's timetable")
-                DemoData.teacherTimetable.forEach { p ->
+                MsdSectionTitle("Attendance pending today")
+                dashboard.pendingAttendance.forEach { day ->
                     MsdListRow(
-                        title = "${p.label} · ${p.subject}",
-                        subtitle = "${p.time} · ${p.detail}",
-                        icon = Icons.Outlined.Schedule,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TeacherTasksTab(onDemoAction: (String) -> Unit) {
-    DetailHeader("Tasks", "Today's classroom work (demo)")
-    ContentSheet {
-        MsdCard {
-            Column {
-                MsdSectionTitle("Attendance to submit")
-                DemoData.teacherClasses.filter { it.attendanceStatus == "Pending" }.forEach { c ->
-                    MsdListRow(
-                        title = "${c.classSection} · ${c.subject}",
-                        subtitle = "${c.students} students · not marked yet",
+                        title = day.classLabel,
+                        subtitle = "${day.marked}/${day.total} marked · ${attendanceStatusLabel(day.status)}",
                         icon = Icons.Outlined.CheckCircle,
                         pill = "Pending" to PillTone.Warning,
                         showChevron = true,
                         onClick = {
-                            onDemoAction("Taking attendance is not active in this demo. In the full app you would mark Present/Absent/Late/Leave here, review, and submit — parents then see the official record.")
+                            onRoute(
+                                Route.Register(
+                                    day.sectionId, day.classLabel,
+                                    day.date ?: dashboard.date ?: java.time.LocalDate.now().toString(),
+                                ),
+                            )
                         },
                     )
                 }
             }
         }
+    }
+    Spacer(Modifier.height(12.dp))
+    TimetableCard("My lessons today", dashboard.todayTimetable)
+}
+
+@Composable
+private fun StaffHome(state: PortalState, dashboard: Dashboard, onRoute: (Route) -> Unit) {
+    val colors = MsdThemeTokens.colors
+    if (dashboard.readOnly) {
+        MsdCard {
+            Text(
+                "Read-only view for the ${roleLabel(dashboard.role)} role.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+            )
+        }
         Spacer(Modifier.height(12.dp))
+    }
+    MetricGrid(
+        a = { m ->
+            MsdMetricCard(
+                Icons.Outlined.School, "Students",
+                dashboard.students?.toString() ?: "Unavailable",
+                modifier = m, caption = "Enrolled students",
+            )
+        },
+        b = { m ->
+            MsdMetricCard(
+                Icons.Outlined.Groups, "Sections",
+                dashboard.sections?.toString() ?: "Unavailable",
+                modifier = m,
+                caption = dashboard.attendanceToday?.let {
+                    "Attendance pending: ${it.intOr("pending")}"
+                } ?: "School sections",
+            )
+        },
+        c = { m ->
+            MsdMetricCard(
+                Icons.Outlined.Notifications, "Notices",
+                "${dashboard.unreadNotices} unread",
+                modifier = m,
+                caption = dashboard.noticesPublished?.let { "$it published" } ?: "Tap to open inbox",
+                onClick = { onRoute(Route.Notices) },
+            )
+        },
+        d = { m ->
+            MsdMetricCard(
+                Icons.Outlined.CalendarMonth, "Upcoming events",
+                dashboard.upcomingEventsCount?.toString() ?: "${dashboard.upcomingEvents.size}",
+                modifier = m, caption = "Next 30 days",
+                onClick = { onRoute(Route.Calendar) },
+            )
+        },
+    )
+    if (dashboard.attendanceToday != null) {
+        val today = dashboard.attendanceToday
+        Spacer(Modifier.height(16.dp))
         MsdCard {
             Column {
-                MsdSectionTitle("Grading queue")
-                MsdListRow(
-                    title = "${DemoData.teacherGradingPending} submissions awaiting review",
-                    subtitle = "Mathematics · VIII – A and VIII – B (demo)",
-                    icon = Icons.AutoMirrored.Outlined.Assignment,
-                    pill = "Demo" to PillTone.Accent,
-                    showChevron = true,
-                    onClick = {
-                        onDemoAction("Submission review is not active in this demo. In the full app, feedback reaches students only after you release it.")
-                    },
-                )
-                MsdListRow(
-                    title = "Create homework",
-                    subtitle = "Draft, preview audience, then publish",
-                    icon = Icons.AutoMirrored.Outlined.EventNote,
-                    pill = "Demo" to PillTone.Accent,
-                    showChevron = true,
-                    onClick = {
-                        onDemoAction("Creating homework is not active in this demo. In the full app, published homework notifies the assigned students and their parents.")
-                    },
+                MsdSectionTitle("Attendance today")
+                Text(
+                    "Submitted ${today.intOr("submitted")} · Locked ${today.intOr("locked")} · " +
+                        "Draft ${today.intOr("draft")} · Not started ${today.intOr("not_started")} " +
+                        "of ${today.intOr("sections")} sections.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
                 )
             }
         }
+    }
+    if (dashboard.role == "accounts") {
         Spacer(Modifier.height(12.dp))
-        NoticesCard()
+        MsdCard {
+            Text(
+                "Fees and payments arrive in M5 — not enabled in this build.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+            )
+        }
     }
 }
 
 @Composable
-private fun MoreTab(
-    role: Role,
-    child: ChildProfile,
-    themeMode: ThemeMode,
-    onThemeMode: (ThemeMode) -> Unit,
-    reduceMotion: Boolean,
-    onReduceMotion: (Boolean) -> Unit,
-    glassEnabled: Boolean,
-    onGlassEnabled: (Boolean) -> Unit,
-    onSwitchRole: () -> Unit,
-    onSignOut: () -> Unit,
-) {
+private fun TimetableCard(title: String, periods: List<Period>) {
     val colors = MsdThemeTokens.colors
-    val (name, context) = when (role) {
-        Role.Student -> DemoData.student.name to "${DemoData.student.classSection} · Adm. ${DemoData.student.admissionId}"
-        Role.Parent -> DemoData.parentName to "Parent · viewing ${child.name}"
-        Role.Teacher -> DemoData.teacherName to "${DemoData.teacherSubject} Teacher · ${DemoData.teacherId}"
+    MsdCard {
+        Column {
+            MsdSectionTitle(title)
+            if (periods.isEmpty()) {
+                Text(
+                    "No periods today (holiday, Sunday, or no published timetable).",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                )
+            } else {
+                periods.forEach { period ->
+                    MsdListRow(
+                        title = "Period ${period.periodNo} · ${period.subject}",
+                        subtitle = listOfNotNull(
+                            "${period.startTime}–${period.endTime}",
+                            period.teacher,
+                            period.room?.let { "Room $it" },
+                            period.sectionLabel.ifBlank { null },
+                        ).joinToString(" · "),
+                        icon = Icons.Outlined.Schedule,
+                    )
+                }
+            }
+        }
     }
-    HomeHeader(name, context)
+}
+
+@Composable
+private fun LatestNoticesCard(dashboard: Dashboard, onOpen: (Notice) -> Unit) {
+    val colors = MsdThemeTokens.colors
+    MsdCard {
+        Column {
+            MsdSectionTitle("Latest notices")
+            if (dashboard.latestNotices.isEmpty()) {
+                Text(
+                    "No notices right now.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                )
+            } else {
+                dashboard.latestNotices.forEach { notice ->
+                    NoticeRow(notice) { onOpen(notice) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingEventsCard(dashboard: Dashboard, onOpenCalendar: () -> Unit) {
+    val colors = MsdThemeTokens.colors
+    MsdCard {
+        Column {
+            MsdSectionTitle("Upcoming events", actionText = "Calendar", onAction = onOpenCalendar)
+            if (dashboard.upcomingEvents.isEmpty()) {
+                Text(
+                    "No upcoming events.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                )
+            } else {
+                dashboard.upcomingEvents.forEach { event ->
+                    MsdListRow(
+                        title = event.title,
+                        subtitle = listOfNotNull(formatEventWhen(event), event.location)
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        icon = Icons.AutoMirrored.Outlined.EventNote,
+                        pill = event.category.replaceFirstChar { it.uppercase() } to PillTone.Info,
+                        showChevron = true,
+                        onClick = onOpenCalendar,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// -------------------------------------------------------------------- More
+
+@Composable
+private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
+    val colors = MsdThemeTokens.colors
+    val scope = rememberCoroutineScope()
+    val role = state.activeRole
+    var baseUrl by remember { mutableStateOf(state.store.baseUrl) }
+    var baseUrlSaved by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
+
+    HomeHeader(
+        name = state.user?.displayName ?: "MSD Portal",
+        contextLine = listOfNotNull(
+            role?.let(::roleLabel),
+            state.user?.identifier,
+        ).joinToString(" · "),
+        unreadNotifications = state.dashboard?.unreadNotifications ?: 0,
+        onNotifications = onNotifications,
+    )
     ContentSheet {
-        MsdDemoBadge()
+        MsdDemoBadge("M3 · SYNTHETIC DEMO DATA")
         Spacer(Modifier.height(14.dp))
         MsdCard {
             Column {
                 MsdSectionTitle("Appearance")
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MsdChip("System", themeMode == ThemeMode.System, { onThemeMode(ThemeMode.System) })
-                    MsdChip("Light", themeMode == ThemeMode.Light, { onThemeMode(ThemeMode.Light) })
-                    MsdChip("Dark", themeMode == ThemeMode.Dark, { onThemeMode(ThemeMode.Dark) })
+                    MsdChip("System", state.themeMode == ThemeMode.System, { state.themeMode = ThemeMode.System })
+                    MsdChip("Light", state.themeMode == ThemeMode.Light, { state.themeMode = ThemeMode.Light })
+                    MsdChip("Dark", state.themeMode == ThemeMode.Dark, { state.themeMode = ThemeMode.Dark })
                 }
                 Spacer(Modifier.height(8.dp))
                 SettingSwitchRow(
                     icon = Icons.Outlined.DarkMode,
                     title = "Reduce motion",
                     subtitle = "Calmer transitions, no spring bounce",
-                    checked = reduceMotion,
-                    onChecked = onReduceMotion,
+                    checked = state.reduceMotion,
+                    onChecked = { state.reduceMotion = it },
                 )
                 SettingSwitchRow(
                     icon = Icons.Outlined.Visibility,
                     title = "Glass navigation",
                     subtitle = "Off = solid navigation bar (reduced effects)",
-                    checked = glassEnabled,
-                    onChecked = onGlassEnabled,
+                    checked = state.glassEnabled,
+                    onChecked = { state.glassEnabled = it },
                 )
             }
         }
         Spacer(Modifier.height(12.dp))
         MsdCard {
             Column {
-                MsdSectionTitle("About this demo")
+                MsdSectionTitle("Server")
+                Spacer(Modifier.height(8.dp))
+                MsdField(
+                    label = "Server address",
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it; baseUrlSaved = false },
+                    placeholder = SessionStore.DEFAULT_BASE_URL,
+                    helper = "Emulator: http://10.0.2.2:8000 · Physical phone: laptop Wi-Fi IP " +
+                        "(same Wi-Fi, backend on --host 0.0.0.0). Production must use HTTPS.",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                )
+                Spacer(Modifier.height(10.dp))
+                MsdSecondaryButton("Save server address", onClick = {
+                    state.store.baseUrl = baseUrl
+                    baseUrl = state.store.baseUrl
+                    baseUrlSaved = true
+                    scope.launch { state.loadDashboard() }
+                })
+                if (baseUrlSaved) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Saved. Dashboard refreshed from the new address.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.successText,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        MsdCard {
+            Column {
+                MsdSectionTitle("About this build")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "This is a demo slice of the MSD Public School Portal for school review. " +
-                        "All names, classes, marks and amounts are synthetic. There is no backend, " +
-                        "no real sign-in, and no payment in this build. The full app connects students, " +
-                        "parents and teachers to records authorised by the school office.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
+                    "MSD Public School Portal, milestone M3: real sign-in, role dashboards, " +
+                        "attendance, notices, notifications and calendar connected to the school " +
+                        "server. Demo data is synthetic. Homework/results arrive in M4 and fees " +
+                        "in M5; push notifications are not enabled yet.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SchoolLogoTile(48)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text(DemoData.schoolName, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                        Text("${DemoData.schoolPlace}, ${DemoData.schoolRegion}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        Text("MSD Public School", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                        Text("Version $APP_VERSION", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     }
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        MsdSecondaryButton("Switch role (demo)", onClick = onSwitchRole)
-        Spacer(Modifier.height(10.dp))
+        if (state.roles.size > 1) {
+            MsdSecondaryButton("Switch role", onClick = { state.stage = Stage.RoleSelect })
+            Spacer(Modifier.height(10.dp))
+        }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1090,14 +1146,23 @@ private fun MoreTab(
                 .clip(RoundedCornerShape(MsdRadius.button))
                 .border(1.dp, colors.error.copy(alpha = 0.6f), RoundedCornerShape(MsdRadius.button))
                 .background(colors.errorSurface)
-                .clickable(onClick = onSignOut)
+                .clickable(enabled = !signingOut) {
+                    signingOut = true
+                    scope.launch {
+                        state.logout()
+                        state.stage = Stage.SignIn
+                    }
+                }
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, tint = colors.error, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Sign out (demo)", style = MaterialTheme.typography.labelLarge, color = colors.error)
+                Text(
+                    if (signingOut) "Signing out…" else "Sign out",
+                    style = MaterialTheme.typography.labelLarge, color = colors.error,
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1105,7 +1170,7 @@ private fun MoreTab(
             Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                "Version 0.1.0-demo · ${DemoData.termLabel}",
+                "Version $APP_VERSION · ${role?.let(::roleLabel) ?: ""}",
                 style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
             )
         }

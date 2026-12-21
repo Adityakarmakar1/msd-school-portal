@@ -1,31 +1,33 @@
-# MSD Public School Portal — Demo Slice (M0+M1) + M2 Identity & Admin Core
+# MSD Public School Portal — M3 (Android wired to API)
 
-A demo slice of the MSD Public School Portal for showing the school: foundations (M0),
-the design system and app shell (M1), and synthetic Student / Parent / Teacher dashboards.
-Built from the supplied development package following the approved implementation plan
-(`MSD_Implementation_Plan.md`): PRD governs behaviour, UI spec + design tokens govern
-presentation, collages guide layout only.
+The MSD Public School Portal, built from the supplied development package following the
+approved implementation plan (`MSD_Implementation_Plan.md`): PRD governs behaviour, UI spec
++ design tokens govern presentation, collages guide layout only. Milestones so far:
+foundations/design system/app shell (M0+M1), identity & admin core (M2), and attendance,
+notices, notifications, calendar and role dashboards (M3) — with the Android app now wired
+to the real API (M3 step 3, see the last section).
 
-> **Everything in this demo is synthetic.** All names, classes, marks, fees and notices are
-> fictional and labelled DEMO in-app. There is no backend, no real sign-in, no payment,
-> no push notification and no real student data in this build.
+> **All data is synthetic demo data** (seeded, fictional names/classes/notices, labelled
+> in-app). Sign-in, roles, attendance, notices and dashboards are real and checked by the
+> backend. There is no payment (M5), no homework/results (M4), no push notification, and
+> no real student data in this build.
 
 ## What's here
 
 ```
 msd-school-portal/
 ├── android/    Kotlin + Jetpack Compose app (minSdk 29, compile/target SDK 35)
-│   ├── app/                  demo flow, dashboards, synthetic DemoData
+│   ├── app/                  API-wired app (M3): sign-in, dashboards, attendance, notices
 │   └── core/designsystem/    tokens → typed Kotlin, theme, reusable components
 ├── preview/    static web preview (phone frame) of the same demo — open index.html
-├── backend/    FastAPI API (M2): auth, roles, people, import, academics, timetable, audit
+├── backend/    FastAPI API (M2+M3): auth, people, timetable, attendance, notices, calendar
 ├── admin-web/  React/TS admin console (M2), wired to the backend
-├── docs/       M2_API_CONTRACT.md — backend ⇄ admin contract
+├── docs/       M2_API_CONTRACT.md + M3_API_CONTRACT.md — API contracts
 ├── docker-compose.yml / render.yaml   local stack / Render blueprint (untested deploy)
 └── README.md   this file
 ```
 
-## Demo flow (for showing the school)
+## Demo flow (M0+M1 slice — historical; superseded by the M3 Android section below)
 
 1. **Splash** — navy, official school logo unmodified in a white tile, DEMO badge.
 2. **Sign in** — enter any ID and password (demo only; nothing is checked or sent).
@@ -51,11 +53,11 @@ presenter role-jump buttons — handy for a projector. It is a visual preview, n
 
 | Real in this slice | Synthetic / disabled (labelled in-app) |
 |---|---|
-| Design tokens mapped 1:1 to typed Kotlin (light + dark), parity unit test | All people, classes, marks, fees, notices (`DemoData.kt`) |
-| Reusable components: buttons, fields, cards, metric cards, list rows, status pills, chips, child context selector, floating glass bottom nav with opaque fallback, attendance ring | Sign-in accepts any ID/password; no account check, no network |
-| Spring press/selection motion per tokens; Reduce motion toggle | Leave, PTM, attendance-taking, grading, homework creation: explanation dialogs, nothing submitted |
-| Child switcher updates all parent values atomically; derived, consistent numbers (unit-tested) | Online payment: disabled button + explanation; no gateway |
-| Dark mode, 48dp touch targets, TalkBack labels on key controls | Notifications badge is illustrative; no push |
+| Design tokens mapped 1:1 to typed Kotlin (light + dark), parity unit test | All seeded people, classes and notices are synthetic demo data |
+| Reusable components: buttons, fields, cards, metric cards, list rows, status pills, chips, child context selector, floating glass bottom nav with opaque fallback, attendance ring | Homework/results (M4) and fees/payment (M5): labelled not-enabled states, no fake numbers |
+| Real sign-in + server-granted roles, role dashboards, attendance-taking, notices inbox with acknowledge, notifications inbox, calendar — all from the API (M3) | Push notifications: disabled adapter (`push_disabled`); in-app inbox is the record |
+| Child switcher updates all parent values atomically from the dashboard payload | Leave applications, PTM booking, grading: not in this build |
+| Dark mode, 48dp touch targets, TalkBack labels on key controls, offline cache with stale banner | Not yet run on a physical device/emulator by the build team (see M3 gaps) |
 
 Official logo: used unmodified, always inside a white rounded tile (the supplied file is
 212×188 with a white background). The illustrative crest/campus photo and all names/numbers
@@ -110,8 +112,8 @@ been eyeballed in a real browser or run on a physical Android device yet.
 
 - Not run on a physical device or emulator; motion/glass performance unproven on
   modest hardware (opaque fallback exists via More → Glass navigation).
-- ~~No backend/auth/admin console yet~~ — **M2 delivered** (see below); M3 core
-  workflows (attendance, notices, dashboards wired to API) are next.
+- ~~No backend/auth/admin console yet~~ — **M2 delivered**; ~~M3 workflows wired
+  to the API~~ — **M3 delivered** (backend step 1, Android step 3 below).
 - Hindi localisation, screenshot baselines, and accessibility audit are planned
   hardening, not in this slice.
 - School decisions still needed before any production behaviour: hi-res logo, identity
@@ -140,8 +142,8 @@ been eyeballed in a real browser or run on a physical Android device yet.
 
 ## M2 — Identity & admin core (backend + admin console)
 
-Real backend and admin console on **synthetic seed data**. The Android demo above is
-unchanged and not yet wired to this API (that is M3).
+Real backend and admin console on **synthetic seed data**. (The Android app was wired
+to this API in M3 step 3 — see the last section.)
 
 ### Run it (zero-setup, SQLite)
 
@@ -237,14 +239,14 @@ seeding only when `MSD_SEED_DEMO=true`.
   handed to the admin (email/SMS adapters pending school approval).
 - Admin web: no silent token refresh (re-login on expiry), no edit-in-place forms
   for PATCH resources, no teacher-assignment screen yet (API exists), desktop-first.
-- Android app still uses synthetic in-app data; wiring it to this API is M3.
+- ~~Android app still uses synthetic in-app data~~ — wired to the API in M3 step 3.
 
 ---
 
 ## M3 step 1 — Attendance, notices, calendar, dashboards (backend only)
 
-Backend milestone M3 step 1 is delivered in `backend/` (admin-web and Android
-wiring are later M3 steps; both still show their M2/demo states). Full endpoint
+Backend milestone M3 step 1 is delivered in `backend/` (Android wiring followed in
+M3 step 3, below). Full endpoint
 shapes, authz matrix and error cases: **`docs/M3_API_CONTRACT.md`** — admin and
 Android steps build against that contract.
 
@@ -315,6 +317,129 @@ Android steps build against that contract.
 - No leave applications, correction *requests* (admin corrects directly),
   substitute-teacher grants, offline draft sync, attendance export, notice
   attachments or recipient-count preview yet.
-- Admin-web and Android are not yet wired to the M3 endpoints (next steps).
+- ~~Android not yet wired to the M3 endpoints~~ — done in M3 step 3 (below).
 - Postgres still implemented-but-unproven against a real server (as in M2);
   migration `0002` verified on SQLite.
+
+---
+
+## M3 step 3 — Android app wired to the API
+
+The Android app (`android/`, versionName `0.3.0-m3`, label "MSD Portal (M3)") now talks
+to the real backend. The synthetic in-app `DemoData` dashboards are deleted; every number
+on screen comes from the API, and missing data shows an explicit unavailable state.
+
+### Run the full stack
+
+```bash
+# Terminal 1 — backend (seed is idempotent, synthetic data)
+cd backend
+.venv/bin/python -m app.seed
+.venv/bin/uvicorn app.main:app --port 8000
+# Physical phone instead of emulator? Bind all interfaces:
+# .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# Terminal 2 — admin console (optional) on http://localhost:5173
+cd admin-web
+npm install
+npm run dev
+
+# Terminal 3 — Android: open android/ in Android Studio and run, or:
+cd android
+./gradlew assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Server address in the app** (sign-in → *Server settings*, or More → *Server*; stored on
+the device, default `http://10.0.2.2:8000`):
+
+| Where the app runs | Server address | Notes |
+|---|---|---|
+| Android emulator | `http://10.0.2.2:8000` (default) | `10.0.2.2` is the emulator's alias for your computer |
+| Physical phone | `http://<laptop-LAN-IP>:8000`, e.g. `http://192.168.1.10:8000` | Phone and laptop on the **same Wi-Fi**; backend started with `--host 0.0.0.0`; allow port 8000 through the laptop firewall if asked. Find the IP with `ip addr` (Linux) / `ipconfig` (Windows) |
+| Production (future) | `https://…` | HTTPS required — see honest gaps |
+
+**Demo accounts** (synthetic, password `Demo@12345` for all): `student@demo.msd`,
+`guardian@demo.msd` (2 children), `teacher@demo.msd` (VIII-A), `teacher2@demo.msd` (V-B),
+`admin@demo.msd`, `principal@demo.msd`, `accounts@demo.msd`.
+
+### What's real in the Android app now
+
+- **Sign-in:** identifier + password checked by `POST /v1/auth/login`; generic error on
+  wrong credentials; server-unreachable shows a clear error with the server-address hint
+  and retry — never a fake success. Session restores on launch; access-token expiry
+  triggers one refresh-token rotation, then a session-expired sign-in prompt.
+- **Role selection:** only server-granted roles appear (separate screen per UI spec, even
+  for single-role accounts); switching calls `POST /v1/auth/switch-role`. Guardian is
+  labelled "Parent". Admin/principal/accounts get their (read-only where applicable)
+  dashboard shapes too.
+- **Dashboards** from `GET /v1/dashboard`, cards interconnected: student (attendance %,
+  today's timetable, unread notices, upcoming events), parent (child switcher from the
+  linked-children payload, atomic per-child values), teacher (assigned sections, pending
+  attendance today → tap straight into that register, today's lessons).
+- **Notices inbox:** pinned/category/read-unread, tap for detail (marks read), acknowledge
+  button when the notice requires it, refresh. **Notifications:** in-app inbox with
+  mark-read / mark-all-read (push still disabled, labelled). **Calendar:** next 30 days.
+- **Teacher attendance-taking:** pick section + date (prev/today/next), start or resume
+  the register, 48dp P/A/L/Leave targets, mark-all-present, live counts, save draft,
+  submit with server validation (unmarked students listed and highlighted). Success is
+  claimed only on the server's response; offline/failure keeps the marks on screen
+  labelled "not submitted" with retry. Submitted/locked registers are read-only.
+- **Student/parent attendance:** summary % + counts + recent submitted days (parent: per
+  selected child). No submitted days → "No data yet", never 0%/100%.
+- **Offline cache:** last successful dashboard + notices are cached with a timestamp;
+  on network failure they are shown behind an "Offline — showing saved data from …"
+  banner with retry, never as fresh. Cache is per user+role and cleared on logout and
+  role switch.
+- **Honest not-yet states:** Fees = "Fees arrive in M5 — not enabled" (no amounts, pay
+  button disabled, student view read-only); Academics/homework/results = "Coming in M4".
+  Tabs: Home / Notices / Calendar / More (teacher: Home / Classes / Notices / More).
+  More keeps theme System/Light/Dark, reduce-motion and glass toggles, server address,
+  switch role (multi-role accounts), sign out (revokes the refresh token server-side),
+  and the app version.
+- **Implementation notes:** no new dependencies — `HttpURLConnection` + a small
+  pure-Kotlin JSON layer (`Json.kt`; Android's `org.json` is stubbed in JVM unit tests
+  and absent from the offline Maven repo, so it could not be unit-tested), coroutines
+  already on the classpath via Compose, SharedPreferences for settings/tokens/cache.
+
+### M3 Android verification (21 Dec 2026)
+
+- `gradle-local.sh assembleDebug :app:compileDebugUnitTestKotlin
+  :core:designsystem:compileDebugUnitTestKotlin` → **BUILD SUCCESSFUL** (68 tasks).
+  Equivalent on a normal machine: `./gradlew assembleDebug testDebugUnitTest`.
+- Unit tests via JUnitCore (Gradle test-executor fork is blocked by this VM's TCP
+  policy): `ApiParsingTest` (11 tests: JSON parser/round-trip/garbage rejection,
+  student/guardian/teacher dashboard parsing, null-percentage handling, register roster,
+  error-envelope unmarked ids, base-URL normalisation, role labels) +
+  `TokenParityTest` (3 tests) → **OK (14 tests)**.
+- Live API smoke against a real seeded backend (throwaway SQLite DB, so demo data was
+  not mutated): logins + dashboards/notices/notifications/calendar for all six roles;
+  teacher register flow exactly as the app drives it (sessions list → detail →
+  partial save-draft → submit `422` with unmarked ids → full save → submit `200` →
+  idempotent re-submit → pending empties); notice read + acknowledge; notification
+  mark-read/read-all (`delivery_status:"push_disabled"`); refresh rotation, old-refresh
+  reuse rejected, ungranted switch-role `403`, logout revokes refresh.
+- APK: `MSD_M3-debug.apk`, 55 MB debug build (material-icons-extended, no shrinking).
+  `aapt dump badging`: package `in.msdpublicschool.portal`, versionCode 3,
+  versionName `0.3.0-m3`, minSdk 29, targetSdk 35, label "MSD Portal (M3)",
+  `INTERNET` permission.
+
+### M3 Android honest gaps
+
+- **Not run on an emulator or physical device** by the build team (none available in
+  the build VM): UI rendering, glass/motion performance and the LAN-IP flow are
+  unverified on hardware. First device run should check sign-in, each role's dashboard,
+  and one full attendance submit.
+- **Cleartext HTTP is for local development only.** Release config
+  (`src/main/res/xml/network_security_config.xml`) permits cleartext only to
+  `10.0.2.2`/`localhost`/`127.0.0.1`; the debug build additionally permits it anywhere
+  (`src/debug/…`, never packaged into release) because Android cannot wildcard LAN
+  ranges and a physical phone must reach the laptop's LAN IP. Production must serve
+  the API over HTTPS.
+- **Tokens in plain SharedPreferences.** Before production with real student data, move
+  them to EncryptedSharedPreferences / Android Keystore-backed storage (noted in code).
+- **No push notifications** (in-app inbox only, `push_disabled`), no offline draft sync
+  (unsaved register marks live only on the register screen), no leave applications,
+  homework/results (M4) or fees (M5) yet.
+- Demo seed data is synthetic; the school logo is still the low-resolution
+  white-background asset in a white tile (hi-res/transparent version needed).

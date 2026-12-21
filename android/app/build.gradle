@@ -8,12 +8,12 @@ android {
     buildToolsVersion '35.0.0'
 
     defaultConfig {
-        // Placeholder applicationId for the demo; confirm with the school before any store release.
+        // Placeholder applicationId; confirm with the school before any store release.
         applicationId 'in.msdpublicschool.portal'
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0-demo'
+        versionCode 3
+        versionName '0.3.0-m3'
     }
     buildTypes {
         release {
