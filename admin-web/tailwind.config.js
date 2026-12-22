@@ -15,7 +15,7 @@ export default {
         ink: '#162234',
         secondary: '#526174',
         outline: '#E1E6ED',
-        success: '#26834D',
+        success: '#1E6B3E',
         danger: '#B42318',
       },
       fontFamily: {

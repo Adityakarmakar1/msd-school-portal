@@ -10,6 +10,7 @@ import {
   EmptyState,
   ErrorBanner,
   Field,
+  handleTabListKeyDown,
   Input,
   Loading,
   PageHeader,
@@ -36,12 +37,18 @@ export function AcademicsPage() {
     <div>
       <PageHeader title="Academic Setup" subtitle="Years, terms, grades, sections and subjects." />
       {!canWrite && user ? <ReadOnlyNote role={roleLabel(user.active_role)} /> : null}
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-outline" role="tablist" aria-label="Academic setup">
+      <div
+        className="mb-4 flex flex-wrap gap-1 border-b border-outline"
+        role="tablist"
+        aria-label="Academic setup"
+        onKeyDown={handleTabListKeyDown}
+      >
         {TABS.map((t) => (
           <button
             key={t.key}
             role="tab"
             aria-selected={tab === t.key}
+            tabIndex={tab === t.key ? 0 : -1}
             onClick={() => setTab(t.key)}
             className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
               tab === t.key

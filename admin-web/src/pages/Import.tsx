@@ -79,7 +79,7 @@ export function ImportPage() {
       />
       {!canWrite && user ? <ReadOnlyNote role={roleLabel(user.active_role)} /> : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" aria-busy={busy !== null}>
         <div className="lg:col-span-2">
           <Card title="CSV data">
             <Field
@@ -105,6 +105,8 @@ export function ImportPage() {
                 type="file"
                 accept=".csv,text/csv,text/plain"
                 className="hidden"
+                aria-label="Upload a CSV file"
+                tabIndex={-1}
                 onChange={(e) => onFile(e.target.files?.[0])}
               />
               <Button

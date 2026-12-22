@@ -21,8 +21,16 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #d89a15;
-  outline-offset: 1px;
+  outline: 3px solid #b97e0a;
+  outline-offset: 2px;
+}
+
+/* Honour reduced-motion: no spinner animation (the Loading label still
+   announces via its live region). */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
+  }
 }
 
 /* Report-card printing: only the report card, on white, full width.

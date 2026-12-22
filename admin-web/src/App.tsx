@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { roleLabel, useAuth } from './lib/auth';
 import type { AdminPage, Role } from './lib/types';
-import { Button, LogoTile, Select } from './components/ui';
+import { Button, Loading, LogoTile, Select } from './components/ui';
 import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
 import { StudentsPage } from './pages/Students';
@@ -45,7 +45,7 @@ const NAV: { key: PageKey; label: string; roles: Role[] }[] = [
 ];
 
 export default function App() {
-  const { user, isAdminRole } = useAuth();
+  const { user, isAdminRole, restoring } = useAuth();
   const [page, setPage] = useState<PageKey>('dashboard');
   const visibleNav = NAV.filter((item) => user && item.roles.includes(user.active_role));
 
@@ -69,18 +69,34 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.active_role, page]);
 
+  if (restoring) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-appbg p-4">
+        <Loading label="Restoring your session…" />
+      </main>
+    );
+  }
   if (!user) return <LoginPage />;
   if (!isAdminRole) return <NonAdminNotice />;
 
   return (
     <div className="flex min-h-screen">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Sidebar — 240px navy */}
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-navy text-white print:hidden">
+      <aside
+        aria-label="Sidebar"
+        className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-navy text-white print:hidden"
+      >
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-4">
           <LogoTile size={44} />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold leading-tight">MSD School Portal</p>
-            <p className="text-xs text-white/60">Admin console</p>
+            <p className="text-xs text-white/75">Admin console</p>
           </div>
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Admin">
@@ -102,15 +118,19 @@ export default function App() {
             ))}
           </ul>
         </nav>
-        <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-relaxed text-white/50">
-          M5 build · synthetic demo data only. No real student records.
+        <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-relaxed text-white/75">
+          M6 build · synthetic demo data only. No real student records.
         </p>
       </aside>
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="mx-auto w-full max-w-7xl flex-1 p-6 print:max-w-none print:p-0">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 p-6 print:max-w-none print:p-0"
+        >
           {page === 'dashboard' ? <DashboardPage onNavigate={setPage} /> : null}
           {page === 'students' ? <StudentsPage /> : null}
           {page === 'guardians' ? <GuardiansPage /> : null}
@@ -154,7 +174,7 @@ function Topbar() {
   return (
     <header className="sticky top-0 z-40 flex h-16 print:hidden items-center justify-between gap-4 border-b border-outline bg-white px-6 shadow-sm">
       <div className="flex items-center gap-3">
-        <h2 className="text-base font-semibold text-ink">MSD Public School</h2>
+        <p className="text-base font-semibold text-ink">MSD Public School</p>
         <span className="rounded-full border border-gold/50 bg-accentSurface px-2.5 py-0.5 text-xs font-semibold tracking-wide text-accentText">
           DEMO · synthetic data
         </span>
@@ -205,7 +225,7 @@ function NonAdminNotice() {
   );
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-headerDeep via-navy to-headerDeep p-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-headerDeep via-navy to-headerDeep p-4">
       <div className="w-full max-w-md rounded-lg bg-white p-6 text-center shadow-xl">
         <div className="flex justify-center">
           <LogoTile size={64} />
@@ -244,6 +264,6 @@ function NonAdminNotice() {
           Sign out
         </Button>
       </div>
-    </div>
+    </main>
   );
 }

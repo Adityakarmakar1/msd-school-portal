@@ -32,6 +32,7 @@ import {
   EmptyState,
   ErrorBanner,
   Field,
+  handleTabListKeyDown,
   Input,
   Loading,
   LogoTile,
@@ -254,12 +255,18 @@ export function FeesPage() {
         />
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Fees sections">
+          <div
+            className="mb-4 flex flex-wrap gap-2"
+            role="tablist"
+            aria-label="Fees sections"
+            onKeyDown={handleTabListKeyDown}
+          >
             {tabs.map((t) => (
               <button
                 key={t.key}
                 role="tab"
                 aria-selected={tab === t.key}
+                tabIndex={tab === t.key ? 0 : -1}
                 onClick={() => setTab(t.key)}
                 className={`min-h-[48px] rounded-md px-4 text-sm transition ${
                   tab === t.key

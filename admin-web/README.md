@@ -1,4 +1,4 @@
-# MSD School Portal — Admin Web (M5)
+# MSD School Portal — Admin Web (M6)
 
 Desktop admin console for school staff, built against
 [`../docs/M2_API_CONTRACT.md`](../docs/M2_API_CONTRACT.md), M3, M4 and M5 contracts in `../docs/`. React + TypeScript +
@@ -33,9 +33,15 @@ Copy `.env.example` to `.env.local` to override, e.g. when the backend runs on
 another host/port. Vite reads env at startup/build time, so restart `npm run
 dev` (or rebuild) after changing it.
 
-Auth: the Bearer access token (plus refresh token and user profile) is kept in
-`localStorage`. Any `401` clears the session and returns to the login screen.
-Sign-out calls `POST /v1/auth/logout` (best effort) and clears local state.
+Auth (M6): the access token is kept **in memory only**; the refresh token
+and user profile are in `sessionStorage` (tab-scoped). A page reload
+silently refreshes (`POST /v1/auth/refresh`, rotated) and restores the
+session; closing the tab ends it, and a manually opened new tab starts
+signed out. Any `401` outside the auth endpoints clears the session and
+returns to the login screen with a "session expired" message. Sign-out
+calls `POST /v1/auth/logout` (best effort) and clears local state.
+Pre-M6 `localStorage` copies are purged on boot/login/logout. See
+"Token storage & residual risk" below.
 
 ## Demo accounts (seeded, synthetic)
 
@@ -140,9 +146,10 @@ visible in the top bar.
   is up. Response shapes that the contract leaves loose are handled
   defensively (e.g. guardian-links list under `links` or `items`; `/me` flat
   or wrapped in `user`; publish returning the version directly or nested).
-- No automatic token refresh: when the access token expires, the next call
-  returns `401` and the user signs in again. (`POST /auth/refresh` exists in
-  the contract; wiring silent refresh is a small follow-up.)
+- Silent refresh runs on page load (session restore) only. If the access
+  token expires mid-session, the next call returns `401`, the session is
+  cleared and the user signs in again (with an expiry message) — there is
+  no mid-session refresh-and-retry yet.
 - Edit-in-place is not offered where the contract's `PATCH` endpoints exist but
   M2 screens didn't call for it (students, academics resources); create +
   list + the specified actions are covered. Teacher-assignment management
@@ -150,5 +157,81 @@ visible in the top bar.
   shown on Staff, and timetable periods pick teachers directly.
 - Desktop-first layout (fixed 240px sidebar); not optimised for phones — the
   mobile app serves teachers/guardians/students.
-- No deployment config; run locally or serve `dist/` behind any static host
-  with `VITE_API_URL` baked in at build time.
+- Deployment: the `Dockerfile` builds the bundle and serves it with nginx
+  using `nginx.conf` (security headers, SPA fallback, cache policy — see
+  "Security headers" below). Any other static host must reproduce those
+  headers; `VITE_API_URL` is baked in at build time either way.
+
+## Token storage & residual risk (M6)
+
+- **Access token:** in-memory only (a module variable in `src/lib/api.ts`),
+  never written to `localStorage`/`sessionStorage`/cookies. It dies with
+  the page.
+- **Refresh token + user profile:** `sessionStorage`. Survives reload in
+  the same tab (silent refresh on boot, token rotated by the backend),
+  dropped when the tab closes, not shared with a manually opened new tab.
+  Cleared on sign-out, on any non-auth `401`, and on failed restore.
+- **Residual XSS risk (honest):** `sessionStorage` is readable by any
+  script running on this origin. If an XSS bug ever lands in this app (or
+  a compromised dependency), the refresh token could be stolen and used
+  until it expires or is revoked — in-memory access tokens only shrink
+  the window, they do not remove it. The enforced CSP (`script-src
+  'self'`, see below) and React's default escaping are the mitigations in
+  place. The stronger design — refresh token in an `HttpOnly; Secure;
+  SameSite` cookie set by the backend, with CSRF protection — needs a
+  backend change and is **not** implemented here; do not claim otherwise.
+- Login rate limiting: a `429` from the backend shows a generic
+  "too many attempts" message (never revealing whether the account
+  exists) and, when the backend sends `Retry-After`, pauses the sign-in
+  button for that long (capped at 300s).
+
+## Security headers (M6)
+
+The Docker image serves the app via nginx with `nginx.conf`, which sends
+on every response:
+
+- `Content-Security-Policy: default-src 'self'; script-src 'self';
+  style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src
+  'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*;
+  object-src 'none'; base-uri 'self'; form-action 'self';
+  frame-ancestors 'none'`
+  (`'unsafe-inline'` styles are needed for React style attributes;
+  scripts have no inline allowance — the Vite build emits only external
+  JS/CSS, verified in `dist/index.html`.)
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=(),
+  payment=()`, `Cross-Origin-Opener-Policy: same-origin`.
+- `index.html`: `Cache-Control: no-cache`; hashed `/assets/*`:
+  immutable for a year; the unmodified school logo: one day.
+- HSTS is present but commented out in `nginx.conf` — enable it only
+  when the host is actually served over HTTPS.
+
+**Tighten before real deployment:** `connect-src` currently allows any
+`https:` API origin (plus localhost) because `VITE_API_URL` is baked in
+at image build time and varies per deployment; enforcing one guessed
+origin would break the API calls. Once the production API origin is
+known, replace `https:` with that exact origin, e.g.
+`connect-src 'self' https://api.example.school`. If you serve `dist/`
+from a different static host (no nginx), reproduce the headers above
+there — a `_headers`/host config with the same values — or the CSP and
+clickjacking protections simply will not exist.
+
+## Accessibility (M6 pass)
+
+Targeted fixes, no redesign: skip-to-main-content link; `header`/`nav`/
+`main`/`aside` landmarks; form fields get explicit `htmlFor`/`id`
+association and `aria-describedby` hints via the shared `Field`
+component; dialogs (`Modal`/`ConfirmDialog`) trap focus, close on
+Escape, restore focus to the opener, and use
+`aria-labelledby`/`aria-describedby`; tab lists (Academic Setup, Fees)
+support arrow/Home/End keys with roving tabindex; loading states are
+`role="status"` live regions with `aria-busy`, empty states announce via
+`role="status"`, errors via `role="alert"` (with the backend
+`request_id` shown as a reference when provided); contrast fixes for
+placeholder text, sidebar/login secondary text on navy, and the success
+colour; stronger `:focus-visible` outline; spinner respects
+`prefers-reduced-motion`. Every data page already had loading / empty /
+error-with-retry states for its fetches (audited M6); form-submit errors
+intentionally have no Retry button — resubmitting the form is the retry.
+Not a full WCAG audit: no screen-reader pass has been done yet.

@@ -1,6 +1,6 @@
 // API client for the M2 contract (docs/M2_API_CONTRACT.md).
 // Base URL from VITE_API_URL (default http://localhost:8000); every call goes
-// to `${VITE_API_URL}/v1/...` with a Bearer token from localStorage.
+// to `${VITE_API_URL}/v1/...` with the in-memory Bearer token.
 // A 401 clears the session and sends the user back to the login screen.
 
 const RAW_BASE = (import.meta.env.VITE_API_URL as string | undefined) || 'http://localhost:8000';
@@ -10,6 +10,70 @@ export const TOKEN_KEY = 'msd_access_token';
 export const REFRESH_KEY = 'msd_refresh_token';
 export const USER_KEY = 'msd_user';
 
+/** In-memory access token — intentionally never written to web storage. */
+let accessToken: string | null = null;
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
+export function getToken(): string | null {
+  return accessToken;
+}
+
+function sessionGet(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null; // storage unavailable (e.g. blocked cookies/storage)
+  }
+}
+
+function sessionSet(key: string, value: string) {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    /* in-memory access token still works for this page load */
+  }
+}
+
+function sessionRemove(key: string) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Remove pre-M6 localStorage session copies so old tokens do not linger. */
+export function purgeLegacyLocalSession() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(USER_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getRefreshToken(): string | null {
+  return sessionGet(REFRESH_KEY);
+}
+
+export function setRefreshToken(token: string | null) {
+  if (token) sessionSet(REFRESH_KEY, token);
+  else sessionRemove(REFRESH_KEY);
+}
+
+export function getStoredUserJson(): string | null {
+  return sessionGet(USER_KEY);
+}
+
+export function setStoredUserJson(json: string | null) {
+  if (json) sessionSet(USER_KEY, json);
+  else sessionRemove(USER_KEY);
+}
+
 type UnauthorizedHandler = () => void;
 let onUnauthorized: UnauthorizedHandler | null = null;
 
@@ -17,27 +81,49 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   onUnauthorized = handler;
 }
 
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
 export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_KEY);
-  localStorage.removeItem(USER_KEY);
+  accessToken = null;
+  sessionRemove(TOKEN_KEY); // never written, removed defensively
+  sessionRemove(REFRESH_KEY);
+  sessionRemove(USER_KEY);
+  purgeLegacyLocalSession();
 }
 
 export class ApiError extends Error {
   status: number;
   code: string;
   fieldErrors: Record<string, string>;
+  /** Backend correlation id from the error envelope, when provided. */
+  requestId: string | null;
+  /** Seconds to wait before retrying (429 Retry-After), when provided. */
+  retryAfterSeconds: number | null;
 
-  constructor(status: number, code: string, message: string, fieldErrors: Record<string, string> = {}) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    fieldErrors: Record<string, string> = {},
+    requestId: string | null = null,
+    retryAfterSeconds: number | null = null,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
+    this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/** Parse a Retry-After header (delta-seconds or HTTP-date) into seconds. */
+function parseRetryAfter(res: Response): number | null {
+  const raw = res.headers.get('Retry-After');
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+  const at = Date.parse(raw);
+  if (!Number.isNaN(at)) return Math.max(0, Math.ceil((at - Date.now()) / 1000));
+  return null;
 }
 
 interface ErrorEnvelope {
@@ -72,11 +158,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 
   if (res.status === 401) {
-    // Session expired / invalid: back to login. Login itself also returns a
-    // generic 401 — the caller shows that message; clearing is harmless there.
+    // Session expired / invalid: clear and return to login with a message.
+    // The auth endpoints are excluded: a failed login/refresh/logout must
+    // not be reported as "session expired" (login shows its own generic
+    // error; boot refresh and logout handle their own outcomes). After the
+    // first clear there is no token, so repeat 401s cannot loop.
+    const isAuthEndpoint = path.startsWith('/auth/');
     const hadToken = Boolean(token);
-    clearSession();
-    if (hadToken && onUnauthorized) onUnauthorized();
+    if (!isAuthEndpoint) {
+      clearSession();
+      if (hadToken && onUnauthorized) onUnauthorized();
+    }
   }
 
   if (res.status === 204) return undefined as T;
@@ -93,18 +185,30 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   if (!res.ok) {
     const env = (data ?? {}) as ErrorEnvelope;
+    const retryAfterSeconds = res.status === 429 ? parseRetryAfter(res) : null;
     const message =
-      env.error?.message ||
-      (res.status === 401
-        ? 'Invalid identifier or password.'
-        : res.status === 403
-          ? 'You do not have permission to do this with your current role.'
-          : res.status === 409
-            ? 'This conflicts with existing data.'
-            : res.status === 429
-              ? 'Too many attempts. Please wait a moment and try again.'
-              : `Request failed (${res.status}).`);
-    throw new ApiError(res.status, env.error?.code || 'error', message, env.error?.field_errors || {});
+      res.status === 429
+        ? // Generic rate-limit wording: never reveals whether the account
+          // exists or which limit was hit.
+          retryAfterSeconds !== null && retryAfterSeconds > 0
+            ? `Too many attempts. Please wait about ${retryAfterSeconds} second${retryAfterSeconds === 1 ? '' : 's'} and try again.`
+            : 'Too many attempts. Please wait a minute and try again.'
+        : env.error?.message ||
+          (res.status === 401
+            ? 'Invalid identifier or password.'
+            : res.status === 403
+              ? 'You do not have permission to do this with your current role.'
+              : res.status === 409
+                ? 'This conflicts with existing data.'
+                : `Request failed (${res.status}).`);
+    throw new ApiError(
+      res.status,
+      env.error?.code || 'error',
+      message,
+      env.error?.field_errors || {},
+      env.error?.request_id || null,
+      retryAfterSeconds,
+    );
   }
 
   return data as T;

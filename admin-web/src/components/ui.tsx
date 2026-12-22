@@ -1,4 +1,17 @@
-import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
 import { ApiError } from '../lib/api';
 
 /* ---------- Buttons / inputs ---------- */
@@ -26,18 +39,42 @@ export function Button({
   );
 }
 
+/**
+ * Labelled form field. When the child is a single form control it gets a
+ * generated id wired via htmlFor, and the hint (if any) is linked with
+ * aria-describedby — explicit association for assistive tech, not just
+ * visual proximity. Composite children (e.g. input + button) keep the
+ * wrapping <label>, which still associates implicitly.
+ */
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const controlId = `field-${uid}`;
+  const hintId = hint ? `field-${uid}-hint` : undefined;
+  const isControl =
+    isValidElement(children) &&
+    (children.type === Input || children.type === Select || children.type === Textarea);
+  const control = isControl
+    ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+        id: (children.props as { id?: string }).id ?? controlId,
+        'aria-describedby':
+          (children.props as { 'aria-describedby'?: string })['aria-describedby'] ?? hintId,
+      })
+    : children;
   return (
-    <label className="block">
+    <label className="block" htmlFor={isControl ? controlId : undefined}>
       <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-secondary">{label}</span>
-      {children}
-      {hint ? <span className="mt-1 block text-xs text-secondary">{hint}</span> : null}
+      {control}
+      {hint ? (
+        <span id={hintId} className="mt-1 block text-xs text-secondary">
+          {hint}
+        </span>
+      ) : null}
     </label>
   );
 }
 
 const inputCls =
-  'w-full rounded-md border border-outline bg-white px-3 py-1.5 text-sm text-ink placeholder:text-secondary/60 disabled:bg-slate-50 disabled:text-secondary';
+  'w-full rounded-md border border-outline bg-white px-3 py-1.5 text-sm text-ink placeholder:text-secondary disabled:bg-slate-50 disabled:text-secondary';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${inputCls} ${props.className ?? ''}`} />;
@@ -106,7 +143,12 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 py-8 text-sm text-secondary" role="status">
+    <div
+      className="flex items-center gap-2 py-8 text-sm text-secondary"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
       <span className="h-4 w-4 animate-spin rounded-full border-2 border-outline border-t-gold" aria-hidden />
       {label}
     </div>
@@ -114,7 +156,11 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
 }
 
 export function EmptyState({ message }: { message: string }) {
-  return <p className="py-8 text-center text-sm text-secondary">{message}</p>;
+  return (
+    <p className="py-8 text-center text-sm text-secondary" role="status">
+      {message}
+    </p>
+  );
 }
 
 export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
@@ -136,6 +182,9 @@ export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () =
             </li>
           ))}
         </ul>
+      ) : null}
+      {error instanceof ApiError && error.requestId ? (
+        <p className="mt-1 text-xs opacity-80">Reference: {error.requestId}</p>
       ) : null}
       {onRetry ? (
         <Button variant="secondary" className="mt-2" onClick={onRetry}>
@@ -227,6 +276,90 @@ export function TokenPanel({
   );
 }
 
+/* ---------- Dialog accessibility (Esc, focus trap, focus restore) ---------- */
+
+/**
+ * Keyboard/focus behaviour shared by Modal and ConfirmDialog:
+ * - initial focus moves into the dialog (first focusable element),
+ * - Tab / Shift+Tab cycle within the dialog,
+ * - Escape closes (via onCancel),
+ * - focus returns to the element that opened the dialog on unmount.
+ * Attach the returned ref to the dialog panel element.
+ */
+export function useDialogA11y(onCancel: () => void) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const focusables = () =>
+      panel
+        ? Array.from(
+            panel.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.offsetParent !== null)
+        : [];
+    // Prefer the first form control (form modals); otherwise the first
+    // focusable element — Cancel in ConfirmDialog, the safe default.
+    const items = focusables();
+    (items.find((el) => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) ?? items[0] ?? panel)?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      previouslyFocused?.focus?.();
+    };
+  }, []);
+
+  return panelRef;
+}
+
+/**
+ * Arrow-key navigation for role="tablist" containers (WAI-APG tabs pattern):
+ * Left/Right move between tabs, Home/End jump to first/last; the newly
+ * focused tab is activated. Pair with tabIndex={selected ? 0 : -1} on tabs.
+ */
+export function handleTabListKeyDown(e: ReactKeyboardEvent<HTMLElement>) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const tabs = Array.from(
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]:not([disabled])'),
+  );
+  if (tabs.length === 0) return;
+  const current = tabs.indexOf(document.activeElement as HTMLElement);
+  if (current === -1) return;
+  e.preventDefault();
+  const next =
+    e.key === 'Home'
+      ? 0
+      : e.key === 'End'
+        ? tabs.length - 1
+        : (current + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[next].focus();
+  tabs[next].click();
+}
+
 /* ---------- Confirm dialog ---------- */
 
 export function ConfirmDialog({
@@ -244,11 +377,21 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const panelRef = useDialogA11y(onCancel);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-headerDeep/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
-        <h2 className="text-base font-semibold text-ink">{title}</h2>
-        <p className="mt-2 text-sm text-secondary">{message}</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-headerDeep/50 p-4">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={`dialog-${uid}-title`}
+        aria-describedby={`dialog-${uid}-message`}
+        className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl"
+      >
+        <h2 id={`dialog-${uid}-title`} className="text-base font-semibold text-ink">{title}</h2>
+        <p id={`dialog-${uid}-message`} className="mt-2 text-sm text-secondary">{message}</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
@@ -285,16 +428,20 @@ export function Modal({
   children: ReactNode;
   onCancel: () => void;
 }) {
+  const panelRef = useDialogA11y(onCancel);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-headerDeep/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-headerDeep/50 p-4">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`dialog-${uid}-title`}
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl"
+      >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-ink">{title}</h2>
+          <h2 id={`dialog-${uid}-title`} className="text-base font-semibold text-ink">{title}</h2>
           <Button variant="ghost" onClick={onCancel} aria-label="Close dialog">
             ✕
           </Button>

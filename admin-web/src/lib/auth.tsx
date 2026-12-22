@@ -4,17 +4,21 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import {
+  ApiError,
   api,
   clearSession,
-  getToken,
-  REFRESH_KEY,
+  getRefreshToken,
+  getStoredUserJson,
+  purgeLegacyLocalSession,
+  setAccessToken,
+  setRefreshToken,
+  setStoredUserJson,
   setUnauthorizedHandler,
-  TOKEN_KEY,
-  USER_KEY,
 } from './api';
 import type { LoginResponse, Role, User } from './types';
 
@@ -22,6 +26,10 @@ export const ADMIN_ROLES: Role[] = ['school_admin', 'principal', 'accounts'];
 
 interface AuthState {
   user: User | null;
+  /** True while a stored session is being restored via silent refresh. */
+  restoring: boolean;
+  /** Shown on the login screen after expiry / failed restore; null otherwise. */
+  sessionMessage: string | null;
   /** True when the active role may use the admin console at all. */
   isAdminRole: boolean;
   /** Only school_admin may write general admin data; principal/accounts
@@ -39,8 +47,10 @@ const AuthContext = createContext<AuthState | null>(null);
 
 function readStoredUser(): User | null {
   try {
-    const raw = localStorage.getItem(USER_KEY);
-    if (!raw || !getToken()) return null;
+    const raw = getStoredUserJson();
+    // The access token is memory-only, so a reload has no token yet: the
+    // session is restorable iff a refresh token + profile are stored.
+    if (!raw || !getRefreshToken()) return null;
     return JSON.parse(raw) as User;
   } catch {
     return null;
@@ -48,36 +58,77 @@ function readStoredUser(): User | null {
 }
 
 function storeUser(user: User) {
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  setStoredUserJson(JSON.stringify(user));
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => readStoredUser());
+  const [restoring, setRestoring] = useState<boolean>(() => readStoredUser() !== null);
+  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
+  const restoreStarted = useRef(false);
 
-  // Any 401 from the API client drops us back to the login screen.
+  // Any 401 from the API client (auth endpoints excluded there) drops us
+  // back to the login screen with an explanation. The client clears the
+  // session before calling this, and only calls it when a token was sent,
+  // so this cannot loop.
   useEffect(() => {
-    setUnauthorizedHandler(() => setUser(null));
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      setRestoring(false);
+      setSessionMessage('Your session has expired. Please sign in again.');
+    });
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  // Refresh the stored profile from GET /me on load. Network errors keep the
-  // stored user (backend may simply be down); a 401 is handled above.
+  // Restore a stored session after a reload: the access token is
+  // memory-only, so exchange the sessionStorage refresh token for a fresh
+  // (rotated) pair, then refresh the profile from GET /me. A failed restore
+  // clears everything and lands on login with a message — never a
+  // half-signed-in console with no usable token.
   useEffect(() => {
-    if (!getToken()) return;
+    purgeLegacyLocalSession();
+    if (restoreStarted.current) return; // StrictMode double-invoke guard:
+    restoreStarted.current = true; // refresh tokens rotate, so run once.
+    const refresh = getRefreshToken();
+    if (!refresh || !readStoredUser()) {
+      if (refresh || getStoredUserJson()) clearSession(); // incomplete pair
+      setRestoring(false);
+      return;
+    }
     let cancelled = false;
     api
-      .get<Record<string, unknown>>('/me')
-      .then((data) => {
-        if (cancelled) return;
-        const raw = (data.user as Record<string, unknown> | undefined) ?? data;
-        if (raw && typeof raw === 'object' && 'id' in raw && 'roles' in raw) {
-          const fresh = raw as unknown as User;
-          storeUser(fresh);
-          setUser(fresh);
+      .post<LoginResponse>('/auth/refresh', { refresh_token: refresh })
+      .then(async (res) => {
+        setAccessToken(res.access_token);
+        setRefreshToken(res.refresh_token ?? null);
+        if (res.user) {
+          storeUser(res.user);
+          if (!cancelled) setUser(res.user);
+        }
+        try {
+          const data = await api.get<Record<string, unknown>>('/me');
+          const raw = (data.user as Record<string, unknown> | undefined) ?? data;
+          if (!cancelled && raw && typeof raw === 'object' && 'id' in raw && 'roles' in raw) {
+            const fresh = raw as unknown as User;
+            storeUser(fresh);
+            setUser(fresh);
+          }
+        } catch {
+          /* profile refresh is best-effort; the refreshed session stands */
         }
       })
-      .catch(() => {
-        /* keep stored user */
+      .catch((err: unknown) => {
+        clearSession();
+        if (cancelled) return;
+        setUser(null);
+        setSessionMessage(
+          err instanceof ApiError && err.status === 401
+            ? 'Your session has expired. Please sign in again.'
+            : 'We could not restore your session. Please sign in again.',
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setRestoring(false);
       });
     return () => {
       cancelled = true;
@@ -87,21 +138,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (identifier: string, password: string) => {
     const res = await api.post<LoginResponse>('/auth/login', { identifier, password });
-    localStorage.setItem(TOKEN_KEY, res.access_token);
-    if (res.refresh_token) localStorage.setItem(REFRESH_KEY, res.refresh_token);
+    purgeLegacyLocalSession();
+    setAccessToken(res.access_token); // memory only — never persisted
+    setRefreshToken(res.refresh_token ?? null); // sessionStorage (tab-scoped)
     storeUser(res.user);
+    setSessionMessage(null);
     setUser(res.user);
     return res.user;
   }, []);
 
   const logout = useCallback(async () => {
-    const refresh = localStorage.getItem(REFRESH_KEY);
+    const refresh = getRefreshToken();
     try {
       if (refresh) await api.post('/auth/logout', { refresh_token: refresh });
     } catch {
       /* best effort — clear locally regardless */
     }
     clearSession();
+    setSessionMessage(null); // deliberate sign-out: no expiry message
     setUser(null);
   }, []);
 
@@ -111,7 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         '/auth/switch-role',
         { role },
       );
-      localStorage.setItem(TOKEN_KEY, res.access_token);
+      setAccessToken(res.access_token); // memory only
       setUser((prev) => {
         if (!prev) return prev;
         const next: User = {
@@ -129,6 +183,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(
     () => ({
       user,
+      restoring,
+      sessionMessage,
       isAdminRole: Boolean(user && ADMIN_ROLES.includes(user.active_role)),
       canWrite: user?.active_role === 'school_admin',
       canWriteFinance:
@@ -137,7 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       switchRole,
     }),
-    [user, login, logout, switchRole],
+    [user, restoring, sessionMessage, login, logout, switchRole],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
