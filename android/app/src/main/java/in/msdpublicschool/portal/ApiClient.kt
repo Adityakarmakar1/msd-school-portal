@@ -192,7 +192,7 @@ class SessionStore(context: Context) {
 
     companion object {
         /** Emulator -> host machine. Physical device: use the laptop's LAN IP. */
-        const val DEFAULT_BASE_URL = "http://10.0.2.2:8000"
+        const val DEFAULT_BASE_URL = "https://msd-portal-api.onrender.com"
         private const val KEY_BASE_URL = "base_url"
         // Legacy plaintext keys (M5 and earlier): deleted on M6 upgrade.
         private const val KEY_ACCESS = "access_token"

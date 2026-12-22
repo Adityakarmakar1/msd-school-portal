@@ -97,7 +97,7 @@ import `in`.msdpublicschool.portal.designsystem.PillTone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-const val APP_VERSION = "0.6.0-m6"
+const val APP_VERSION = "0.6.1-m6"
 
 @Composable
 fun MsdApp() {
@@ -276,10 +276,10 @@ private fun SignInScreen(state: PortalState) {
                 if (networkError) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Hint: on the Android emulator the server address is " +
-                            "http://10.0.2.2:8000. On a physical phone, use your laptop's " +
-                            "Wi-Fi IP address (for example http://192.168.1.10:8000) with the " +
-                            "backend running on the same Wi-Fi.",
+                        "Hint: the default server is the deployed demo backend. " +
+                            "It may take ~30 seconds to wake after being idle — " +
+                            "wait and try again. For local development, set the " +
+                            "server address in Server settings below.",
                         style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
                     )
                 }
@@ -312,8 +312,8 @@ private fun SignInScreen(state: PortalState) {
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
                     placeholder = SessionStore.DEFAULT_BASE_URL,
-                    helper = "Emulator: http://10.0.2.2:8000 · Physical phone: laptop Wi-Fi IP, " +
-                        "e.g. http://192.168.1.10:8000 (same Wi-Fi, backend on --host 0.0.0.0).",
+                    helper = "Default: deployed demo backend. Local dev: emulator " +
+                        "http://10.0.2.2:8000 or laptop Wi-Fi IP (same Wi-Fi).",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 )
                 Spacer(Modifier.height(10.dp))
@@ -1245,8 +1245,8 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
                     value = baseUrl,
                     onValueChange = { baseUrl = it; baseUrlSaved = false },
                     placeholder = SessionStore.DEFAULT_BASE_URL,
-                    helper = "Emulator: http://10.0.2.2:8000 · Physical phone: laptop Wi-Fi IP " +
-                        "(same Wi-Fi, backend on --host 0.0.0.0). Production must use HTTPS.",
+                    helper = "Default: deployed demo backend. Local dev: emulator " +
+                        "http://10.0.2.2:8000 or laptop Wi-Fi IP. Production must use HTTPS.",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 )
                 Spacer(Modifier.height(10.dp))
