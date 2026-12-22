@@ -1,4 +1,4 @@
-# MSD Public School Portal — M5 step 1 (backend finance)
+# MSD Public School Portal — M6 hardening (backend + admin-web; Android pending)
 
 The MSD Public School Portal, built from the supplied development package following the
 approved implementation plan (`MSD_Implementation_Plan.md`): PRD governs behaviour, UI spec
@@ -603,3 +603,51 @@ later steps). Full endpoint shapes, authz matrix, money rules and decisions:
 - Android/admin UIs do not yet expose fees — backend API only in this step.
 - Push/SMS/email remain disabled adapters; Postgres still implemented-but-unproven
   against a real server; migration `0004` verified on SQLite.
+
+## M6 — Hardening & pilot readiness (backend + admin-web; Android pending)
+
+M6 hardens what M2–M5 built; it adds no new school-facing features and all
+data remains synthetic. Full detail: **`docs/M6_HARDENING.md`** (security
+review + threat model), **`docs/PILOT_CHECKLIST.md`** (staged rollout,
+support/escalation runbook, PRD §14 release gate), and
+**`docs/SCHOOL_DECISIONS.md`** (decisions only the school/owner can make).
+
+- **Backend:** security headers (CSP/nosniff/frame-deny/referrer/
+  permissions/COOP/CORP, HSTS in production, docs endpoints off in
+  production), rate limiting on login/activation/refresh with
+  `Retry-After`, validated request-IDs shared by envelope/audit/logs,
+  structured JSON logging with secret/PII redaction, audit gaps closed
+  (activation, failed login, refresh-token reuse, role switch), CORS
+  tightening via `MSD_CORS_ORIGINS`, and production config validation
+  (refuses weak `JWT_SECRET`, demo seeding, wildcard CORS or SQLite when
+  `MSD_ENV=production`). API version `0.6.0-m6`.
+- **Admin-web (0.6.0):** access token in memory only, refresh token in
+  tab-scoped `sessionStorage` (no `localStorage`), session-expiry and
+  login rate-limit handling, accessibility pass (skip link, landmarks,
+  labels, modal focus trap, tab keyboard nav, contrast, focus outline),
+  and nginx security headers (`admin-web/nginx.conf`).
+- **Backup/restore:** `backend/scripts/backup.py` / `restore.py`
+  (Postgres `pg_dump`/`pg_restore`, SQLite online backup; refuse
+  overwrite without `--force`). Drill executed on synthetic SQLite:
+  42 tables, 408 rows restored = 408 source, integrity ok.
+
+### M6 verification
+
+- Backend: **91 passed** (74 + 17 new hardening tests). Admin-web build
+  and typecheck pass. Secret scan of changed files clean (placeholders
+  only).
+
+### M6 honest gaps
+
+- **Android M6 hardening is not in this step** — Keystore token storage,
+  cleartext restriction, release config and a 0.6.0-m6 APK are still
+  pending; the current APK remains the M5 build (0.5.0-m5). Do not
+  publish a v0.6.0-m6 release with the M5 APK.
+- PostgreSQL still unproven against a real server (no Postgres/Docker
+  in the build VM); SQLite evidence only, Postgres backup path untested.
+- No MFA, no crash instrumentation, no CI, nothing deployed;
+  `docker-compose.yml`/`render.yaml` untested on real hosts.
+- Rate limits are per-instance; admin refresh token in `sessionStorage`
+  remains XSS-readable (HttpOnly-cookie fix not done).
+- Repo still public (owner's call to make private); not yet eyeballed
+  on a physical device or in a real browser.

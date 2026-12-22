@@ -1,4 +1,7 @@
 # Render blueprint for M2 backend + admin (UNTESTED — not yet deployed).
+# Synthetic DEMO blueprint: MSD_SEED_DEMO=true and no MSD_ENV. Do NOT set
+# MSD_ENV=production here until seeding is off — the backend (M6) will
+# correctly refuse to start with demo seeding in production.
 # Repo root must be this msd-school-portal/ folder. After first deploy, set the
 # admin service's VITE_API_URL to the backend's actual onrender.com URL and
 # redeploy the admin (Vite bakes it in at build time).
