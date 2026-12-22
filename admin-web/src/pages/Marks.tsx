@@ -399,7 +399,7 @@ function AssessmentDetailModal({
 
       {a ? (
         <div className="space-y-4">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2 min-[480px]:grid-cols-2 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-secondary">Class</dt>
               <dd>{classLabel(a.grade, a.section)}</dd>

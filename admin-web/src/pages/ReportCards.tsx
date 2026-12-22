@@ -211,7 +211,7 @@ function ReportCardView({ card }: { card: ReportCard }) {
         </span>
       </header>
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 px-6 py-4 text-sm sm:grid-cols-4">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 min-[480px]:grid-cols-2 px-6 py-4 text-sm sm:grid-cols-4">
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wide text-secondary">Student</dt>
           <dd className="font-medium text-ink">{card.display_name}</dd>

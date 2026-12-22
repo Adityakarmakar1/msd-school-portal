@@ -67,3 +67,17 @@ body {
     margin: 14mm;
   }
 }
+
+/* Mobile (<=767px): no page-level horizontal overflow; data tables scroll
+   within themselves with a sticky first column; larger tap rows. */
+html, body { max-width: 100%; overflow-x: clip; }
+@media (max-width: 767px) {
+  .data-table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .data-table th, .data-table td { white-space: nowrap; padding: 0.625rem 0.75rem; }
+  .data-table th:first-child, .data-table td:first-child {
+    position: sticky; left: 0; z-index: 1; background: #fff;
+    box-shadow: 1px 0 0 rgb(0 0 0 / 0.08);
+  }
+  .data-table th:first-child { background: #f8fafc; }
+  .data-table tbody tr:hover td:first-child { background: #fff; }
+}

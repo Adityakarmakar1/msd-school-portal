@@ -360,7 +360,7 @@ function AddPeriodForm({ sectionId, onAdded }: { sectionId: string; onAdded: () 
             No staff with the teacher role yet — create one on the Staff page.
           </p>
         ) : null}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           <Field label="Day *">
             <Select value={form.day_of_week} onChange={set('day_of_week')}>
               {DAYS.map((d, i) => (

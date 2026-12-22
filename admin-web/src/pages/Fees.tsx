@@ -1728,7 +1728,7 @@ function StructureFormModal({
             exist, amount/date/late-fee changes are refused (409) — create a new version instead.
           </p>
         )}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           <Field label="Grade">
             <Select
               className={INP}
@@ -1851,7 +1851,7 @@ function StructureFormModal({
             onChange={(v) => set({ lateFeeEnabled: v })}
           />
           {form.lateFeeEnabled ? (
-            <div className="mt-2 grid grid-cols-2 gap-3">
+            <div className="mt-2 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
               <Field label="Late fee amount (₹, flat, once)">
                 <Input
                   className={INP}
@@ -1976,7 +1976,7 @@ function InvoiceDetail({
               </div>
             }
           >
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 min-[480px]:grid-cols-2 text-sm sm:grid-cols-4">
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-secondary">
                   Student
@@ -2407,7 +2407,7 @@ function PaymentModal({
           <strong className="text-ink">{fmtINR(invoice.balance_paise)}</strong>. Partial payments
           are allowed; a receipt is issued immediately.
         </p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           <Field label="Amount (₹)">
             <Input
               className={INP}
@@ -2556,7 +2556,7 @@ function ConcessionModal({
           never creates credit), or snapshots onto the next generated invoice. Maker-checker
           approval is not yet enforced; actor, reason and audit are recorded.
         </p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           <Field label="Type">
             <Select
               className={INP}
@@ -3093,7 +3093,7 @@ function ReceiptModal({
                 Void — this payment was reversed
               </p>
             ) : null}
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 px-5 py-4 text-sm">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 min-[480px]:grid-cols-2 px-5 py-4 text-sm">
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-secondary">
                   Receipt no.

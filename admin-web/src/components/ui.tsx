@@ -34,7 +34,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition disabled:cursor-not-allowed ${styles[variant]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition disabled:cursor-not-allowed sm:min-h-9 ${styles[variant]} ${className}`}
     />
   );
 }
@@ -74,7 +74,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 const inputCls =
-  'w-full rounded-md border border-outline bg-white px-3 py-1.5 text-sm text-ink placeholder:text-secondary disabled:bg-slate-50 disabled:text-secondary';
+  'min-h-11 w-full rounded-md border border-outline bg-white px-3 py-2 text-base text-ink placeholder:text-secondary disabled:bg-slate-50 disabled:text-secondary sm:min-h-9 sm:py-1.5 sm:text-sm';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${inputCls} ${props.className ?? ''}`} />;
@@ -100,10 +100,10 @@ export function Checkbox({
   disabled?: boolean;
 }) {
   return (
-    <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 py-1 text-sm sm:min-h-0">
       <input
         type="checkbox"
-        className="h-4 w-4 accent-[#D89A15]"
+        className="h-5 w-5 shrink-0 accent-[#D89A15] sm:h-4 sm:w-4"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
@@ -119,12 +119,12 @@ export function Card({ title, children, actions }: { title?: string; children: R
   return (
     <section className="rounded-lg border border-outline bg-white shadow-sm">
       {title ? (
-        <div className="flex items-center justify-between border-b border-outline px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline px-3 py-3 sm:px-4">
           <h2 className="text-sm font-semibold text-ink">{title}</h2>
           {actions}
         </div>
       ) : null}
-      <div className="p-4">{children}</div>
+      <div className="min-w-0 p-3 sm:p-4">{children}</div>
     </section>
   );
 }
@@ -380,7 +380,7 @@ export function ConfirmDialog({
   const panelRef = useDialogA11y(onCancel);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-headerDeep/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-headerDeep/50 sm:items-center sm:p-4">
       <div
         ref={panelRef}
         tabIndex={-1}
@@ -388,7 +388,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={`dialog-${uid}-title`}
         aria-describedby={`dialog-${uid}-message`}
-        className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl"
+        className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-md sm:rounded-lg"
       >
         <h2 id={`dialog-${uid}-title`} className="text-base font-semibold text-ink">{title}</h2>
         <p id={`dialog-${uid}-message`} className="mt-2 text-sm text-secondary">{message}</p>
@@ -431,14 +431,14 @@ export function Modal({
   const panelRef = useDialogA11y(onCancel);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-headerDeep/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-headerDeep/50 sm:items-center sm:p-4">
       <div
         ref={panelRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`dialog-${uid}-title`}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl"
+        className="h-full max-h-[100dvh] w-full overflow-y-auto bg-white p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:max-w-lg sm:rounded-lg sm:p-5"
       >
         <div className="mb-3 flex items-center justify-between">
           <h2 id={`dialog-${uid}-title`} className="text-base font-semibold text-ink">{title}</h2>

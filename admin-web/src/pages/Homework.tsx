@@ -271,7 +271,7 @@ function HomeworkDetailModal({
       ) : null}
       {hw ? (
         <div className="space-y-4">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2 min-[480px]:grid-cols-2 text-sm">
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-secondary">Class</dt>
               <dd>{classLabel(hw.grade, hw.section)}</dd>

@@ -47,6 +47,7 @@ const NAV: { key: PageKey; label: string; roles: Role[] }[] = [
 export default function App() {
   const { user, isAdminRole, restoring } = useAuth();
   const [page, setPage] = useState<PageKey>('dashboard');
+  const [navOpen, setNavOpen] = useState(false);
   const visibleNav = NAV.filter((item) => user && item.roles.includes(user.active_role));
 
   // Accounts is the finance operator (M5): land on Fees when signing in or
@@ -88,9 +89,16 @@ export default function App() {
         Skip to main content
       </a>
       {/* Sidebar — 240px navy */}
+      {navOpen ? (
+        <button
+          aria-label="Close navigation"
+          className="fixed inset-0 z-40 bg-headerDeep/50 md:hidden print:hidden"
+          onClick={() => setNavOpen(false)}
+        />
+      ) : null}
       <aside
         aria-label="Sidebar"
-        className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-navy text-white print:hidden"
+        className={`fixed inset-y-0 left-0 z-50 flex h-full w-64 shrink-0 flex-col bg-navy text-white transition-transform print:hidden md:sticky md:top-0 md:z-auto md:h-screen md:w-60 md:translate-x-0 ${navOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}
       >
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-4">
           <LogoTile size={44} />
@@ -104,9 +112,9 @@ export default function App() {
             {visibleNav.map((item) => (
               <li key={item.key}>
                 <button
-                  onClick={() => setPage(item.key)}
+                  onClick={() => { setPage(item.key); setNavOpen(false); }}
                   aria-current={page === item.key ? 'page' : undefined}
-                  className={`w-full rounded-md px-3 py-2 text-left text-sm transition ${
+                  className={`min-h-11 w-full rounded-md px-3 py-2 text-left text-sm transition md:min-h-0 ${
                     page === item.key
                       ? 'bg-gradient-to-r from-goldLight to-gold font-semibold text-onPrimary'
                       : 'text-white/85 hover:bg-white/10 hover:text-white'
@@ -125,11 +133,11 @@ export default function App() {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar />
+        <Topbar onOpenNav={() => setNavOpen(true)} />
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-7xl flex-1 p-6 print:max-w-none print:p-0"
+          className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-4 sm:p-6 print:max-w-none print:p-0"
         >
           {page === 'dashboard' ? <DashboardPage onNavigate={setPage} /> : null}
           {page === 'students' ? <StudentsPage /> : null}
@@ -152,7 +160,7 @@ export default function App() {
   );
 }
 
-function Topbar() {
+function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
   const { user, logout, switchRole } = useAuth();
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -172,10 +180,17 @@ function Topbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 print:hidden items-center justify-between gap-4 border-b border-outline bg-white px-6 shadow-sm">
-      <div className="flex items-center gap-3">
-        <p className="text-base font-semibold text-ink">MSD Public School</p>
-        <span className="rounded-full border border-gold/50 bg-accentSurface px-2.5 py-0.5 text-xs font-semibold tracking-wide text-accentText">
+    <header className="sticky top-0 z-30 flex min-h-16 print:hidden items-center justify-between gap-2 border-b border-outline bg-white px-3 py-2 shadow-sm sm:gap-4 sm:px-6">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <button
+          onClick={onOpenNav}
+          aria-label="Open navigation"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-xl text-ink hover:bg-slate-100 md:hidden"
+        >
+          ☰
+        </button>
+        <p className="truncate text-base font-semibold text-ink">MSD Public School</p>
+        <span className="hidden shrink-0 rounded-full border border-gold/50 bg-accentSurface px-2.5 py-0.5 text-xs font-semibold tracking-wide text-accentText sm:inline-block">
           DEMO · synthetic data
         </span>
         {error ? (
@@ -184,15 +199,15 @@ function Topbar() {
           </span>
         ) : null}
       </div>
-      <div className="flex items-center gap-3">
-        <div className="text-right">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="hidden text-right lg:block">
           <p className="text-sm font-medium leading-tight text-ink">{user.display_name}</p>
           <p className="text-xs leading-tight text-secondary">
             {user.identifier} · {roleLabel(user.active_role)}
           </p>
         </div>
         {user.roles.length > 1 ? (
-          <div className="w-44">
+          <div className="w-32 sm:w-44">
             <Select
               aria-label="Switch active role"
               value={user.active_role}
