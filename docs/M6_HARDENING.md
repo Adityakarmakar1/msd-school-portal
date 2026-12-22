@@ -92,6 +92,28 @@ gateway (not chosen), FCM/SMS providers (not configured).
   but commented out until served over HTTPS. Non-nginx hosts must
   reproduce these headers or the protections do not exist.
 
+## Fixed in M6 — Android (step 4)
+
+- Token storage: access/refresh tokens and the cached user profile are
+  encrypted with a non-exportable Android Keystore AES-256-GCM key
+  (fresh IV per value, platform APIs only, no new dependencies); only
+  Base64 ciphertext sits in SharedPreferences. Upgrading from M5 or
+  earlier deletes the old plaintext tokens/profile/cache and forces a
+  fresh sign-in. If the Keystore is unavailable the session is not
+  persisted — no plaintext fallback. Logout/role-switch/session-expiry
+  wipe tokens + cache as before.
+- Cleartext: main/release network security config is HTTPS-only with no
+  exceptions (M5 local-host exceptions removed). Cleartext to emulator /
+  LAN-IP dev backends works only in debug builds via the `src/debug`
+  override, which is never packaged into release.
+- Release config: versionName `0.6.0-m6`, versionCode 6, label
+  "MSD Portal (M6)"; R8 minify + resource shrinking enabled; signing
+  reads `android/keystore.properties` (gitignored) or `MSD_KEYSTORE_*`
+  env vars — no keystore/secret in the repo, unsigned without them.
+- Accessibility (targeted): polite live regions on offline/error/loading
+  states, button role + 48dp target on refresh and sign-out controls.
+  Not a screen-reader audit; no device pass yet.
+
 ## Backup / restore
 
 `backend/scripts/backup.py` and `backend/scripts/restore.py` (stdlib
@@ -122,12 +144,10 @@ next schema change.
 
 ## Remaining / not done in M6
 
-- **Android M6 hardening not delivered in this run** (Keystore-backed
-  token storage, cleartext restriction, release build config, 0.6.0-m6
-  APK): the Android work stream did not complete; the current APK is
-  still the M5 build (0.5.0-m5). Plain token storage and cleartext
-  local-dev on Android therefore remain open gaps. Do not publish a
-  v0.6.0-m6 release with the M5 APK.
+- Android offline-cache payloads (dashboard/notices/academics/fees JSON)
+  are still stored unencrypted in SharedPreferences (owner-scoped, wiped
+  on logout/role switch). Tokens/profile are encrypted (below); cache
+  encryption is a remaining gap.
 - No MFA for privileged accounts (PRD wants it; school decision + work).
 - Admin refresh token in `sessionStorage` is still readable by any
   script on the origin; the real fix (HttpOnly cookie + CSRF) needs
@@ -157,3 +177,6 @@ next schema change.
 - Backup/restore drill: see above (408 = 408 rows).
 - Secret scan of changed files: no real-format credentials
   (placeholders only).
+- Android: `gradle-local.sh assembleDebug` + unit tests (incl. new
+  TokenCryptoTest) + live smoke vs seeded backend; release minify
+  verified with `assembleRelease` (unsigned, no keystore in repo).

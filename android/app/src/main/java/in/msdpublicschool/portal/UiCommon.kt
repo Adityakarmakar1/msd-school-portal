@@ -36,7 +36,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -178,6 +182,7 @@ fun OfflineBanner(cachedAtMillis: Long, error: String?, onRetry: () -> Unit) {
             .clip(RoundedCornerShape(MsdRadius.compactCard))
             .background(colors.warningSurface)
             .border(1.dp, colors.warning.copy(alpha = 0.6f), RoundedCornerShape(MsdRadius.compactCard))
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,7 +208,7 @@ fun OfflineBanner(cachedAtMillis: Long, error: String?, onRetry: () -> Unit) {
 fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
     val colors = MsdThemeTokens.colors
     MsdCard {
-        Column {
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             Text("Something went wrong", style = MaterialTheme.typography.titleSmall, color = colors.error)
             Spacer(Modifier.height(6.dp))
             Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
@@ -234,7 +239,8 @@ fun LoadingCard(message: String = "Loading…") {
     val colors = MsdThemeTokens.colors
     MsdCard {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 72.dp),
+            Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(28.dp))
@@ -254,11 +260,15 @@ fun RefreshRow(label: String, refreshing: Boolean, onRefresh: () -> Unit) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = colors.textMuted, modifier = Modifier.weight(1f))
         Row(
             Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(50))
                 .background(colors.accentSurface)
                 .clickable(enabled = !refreshing, onClick = onRefresh)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
-                .semantics { contentDescription = "Refresh" },
+                .semantics {
+                    contentDescription = "Refresh"
+                    role = Role.Button
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (refreshing) {

@@ -97,7 +97,7 @@ import `in`.msdpublicschool.portal.designsystem.PillTone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-const val APP_VERSION = "0.5.0-m5"
+const val APP_VERSION = "0.6.0-m6"
 
 @Composable
 fun MsdApp() {
@@ -153,7 +153,7 @@ private fun SplashScreen(state: PortalState) {
                 color = colors.headerMuted, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
-            MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M6 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.height(16.dp))
             CircularProgressIndicator(color = colors.headerText, modifier = Modifier.size(28.dp))
         }
@@ -230,7 +230,7 @@ private fun SignInScreen(state: PortalState) {
             Spacer(Modifier.height(6.dp))
             Text("Access your school account", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
             Spacer(Modifier.height(12.dp))
-            MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M6 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.height(8.dp))
             Text(
                 "Sign-in is checked by the school server. Demo accounts use synthetic data only.",
@@ -424,7 +424,7 @@ private fun RoleSelectScreen(state: PortalState) {
             }
         })
         Spacer(Modifier.height(12.dp))
-        MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
+        MsdDemoBadge("M6 · SYNTHETIC DEMO DATA")
     }
 }
 
@@ -639,7 +639,7 @@ private fun HomeTab(
     )
     ContentSheet {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
+            MsdDemoBadge("M6 · SYNTHETIC DEMO DATA")
             Spacer(Modifier.width(8.dp))
             Text(
                 dashboard?.date?.let { formatDate(it) } ?: "",
@@ -1207,7 +1207,7 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
         onNotifications = onNotifications,
     )
     ContentSheet {
-        MsdDemoBadge("M5 · SYNTHETIC DEMO DATA")
+        MsdDemoBadge("M6 · SYNTHETIC DEMO DATA")
         Spacer(Modifier.height(14.dp))
         MsdCard {
             Column {
@@ -1271,12 +1271,14 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
                 MsdSectionTitle("About this build")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "MSD Public School Portal, milestone M5: real sign-in, role dashboards, " +
-                        "attendance, notices, homework, marks entry, published results/report " +
-                        "cards, and fees with invoices and receipts connected to the school " +
-                        "server. Demo data is synthetic. Online payment is not enabled — the " +
-                        "school has not chosen a provider yet; push notifications and file " +
-                        "attachments are also not enabled.",
+                    "MSD Public School Portal, milestone M6 (hardening): real sign-in, role " +
+                        "dashboards, attendance, notices, homework, marks entry, published " +
+                        "results/report cards, and fees with invoices and receipts connected " +
+                        "to the school server. Sign-in tokens are encrypted with the Android " +
+                        "Keystore; upgrading from an earlier build signs you out once. Demo " +
+                        "data is synthetic. Online payment is not enabled — the school has " +
+                        "not chosen a provider yet; push notifications and file attachments " +
+                        "are also not enabled.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
                 )
                 Spacer(Modifier.height(10.dp))
@@ -1302,7 +1304,10 @@ private fun MoreTab(state: PortalState, onNotifications: () -> Unit) {
                 .clip(RoundedCornerShape(MsdRadius.button))
                 .border(1.dp, colors.error.copy(alpha = 0.6f), RoundedCornerShape(MsdRadius.button))
                 .background(colors.errorSurface)
-                .clickable(enabled = !signingOut) {
+                .clickable(
+                    enabled = !signingOut,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                ) {
                     signingOut = true
                     scope.launch {
                         state.logout()

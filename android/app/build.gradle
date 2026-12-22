@@ -2,6 +2,23 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
+// Release signing (M6): no keystore or secret is committed to the repo.
+// To sign a release build, create android/keystore.properties (gitignored)
+// with storeFile/storePassword/keyAlias/keyPassword, or set the
+// MSD_KEYSTORE_FILE / MSD_KEYSTORE_PASSWORD / MSD_KEY_ALIAS /
+// MSD_KEY_PASSWORD environment variables. Without them the release APK is
+// unsigned and cannot be installed/distributed as an update.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+def releaseStoreFile = keystoreProps.getProperty('storeFile') ?: System.getenv('MSD_KEYSTORE_FILE')
+def releaseStorePassword = keystoreProps.getProperty('storePassword') ?: System.getenv('MSD_KEYSTORE_PASSWORD')
+def releaseKeyAlias = keystoreProps.getProperty('keyAlias') ?: System.getenv('MSD_KEY_ALIAS')
+def releaseKeyPassword = keystoreProps.getProperty('keyPassword') ?: System.getenv('MSD_KEY_PASSWORD')
+def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+
 android {
     namespace 'in.msdpublicschool.portal'
     compileSdk 35
@@ -12,13 +29,28 @@ android {
         applicationId 'in.msdpublicschool.portal'
         minSdk 29
         targetSdk 35
-        versionCode 5
-        versionName '0.5.0-m5'
+        versionCode 6
+        versionName '0.6.0-m6'
+    }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
     buildTypes {
         release {
-            minifyEnabled false
+            // M6: R8 minify + resource shrinking on (verified offline).
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
         }
     }
     compileOptions {

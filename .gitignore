@@ -1,27 +1,10 @@
-# Android
 android/.gradle/
 android/build/
 android/app/build/
 android/core/designsystem/build/
 android/local.properties
-*.apk
-*.aab
-# Python
-backend/.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-*.db
-*.sqlite3
-# Node
-admin-web/node_modules/
-admin-web/dist/
-admin-web/tsconfig.tsbuildinfo
-# Env / secrets (keep .env.example)
-.env
-**/.env
-!**/.env.example
-# OS / editor
-.DS_Store
-.idea/
-.vscode/
+
+# Release signing secrets — never commit
+android/keystore.properties
+*.keystore
+*.jks

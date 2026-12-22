@@ -37,36 +37,84 @@ class SessionExpiredException : Exception("Your session has expired. Please sign
 /**
  * Local storage for base URL, tokens and the offline cache.
  *
- * NOTE (production hardening): tokens currently live in plain
- * SharedPreferences. Before any production release with real student data,
- * move them to EncryptedSharedPreferences / Android Keystore-backed storage.
- * The offline cache holds only the last dashboard/notices/academics/fees payloads for the
- * signed-in user+role and is cleared on logout and role switch.
+ * M6 hardening: access/refresh tokens and the cached user profile are
+ * encrypted with an Android Keystore AES-256-GCM key (see SecureStore.kt);
+ * only ciphertext is kept in SharedPreferences. Upgrading from M5 or
+ * earlier deletes the old plaintext tokens and forces a fresh sign-in.
+ * If the Keystore is unavailable the session is not persisted at all —
+ * there is deliberately no plaintext fallback.
+ * The offline cache holds only the last dashboard/notices/academics/fees
+ * payloads for the signed-in user+role and is cleared on logout and role
+ * switch; cache payloads themselves are not encrypted (documented gap).
  */
 class SessionStore(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("msd_portal_session", Context.MODE_PRIVATE)
 
+    init {
+        migratePlaintextSecrets()
+    }
+
+    /**
+     * M5 and earlier stored tokens/profile in plaintext. On first M6 launch
+     * remove them (and the offline cache) so the user signs in again and
+     * only encrypted values are ever written from now on.
+     */
+    private fun migratePlaintextSecrets() {
+        val legacyKeys = listOf(KEY_ACCESS, KEY_REFRESH, KEY_USER)
+        if (legacyKeys.any { prefs.contains(it) }) {
+            val editor = prefs.edit()
+            legacyKeys.forEach { editor.remove(it) }
+            removeCacheKeys(editor).apply()
+        }
+    }
+
+    private fun encryptOrNull(plaintext: String?): String? {
+        if (plaintext == null) return null
+        val key = KeystoreKeyProvider.getOrCreate() ?: return null
+        return try {
+            TokenCrypto.encrypt(key, plaintext)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun decryptOrNull(blob: String?): String? {
+        if (blob == null) return null
+        val key = KeystoreKeyProvider.getOrCreate() ?: return null
+        return TokenCrypto.decrypt(key, blob)
+    }
+
     var baseUrl: String
         get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
         set(value) = prefs.edit().putString(KEY_BASE_URL, normaliseBaseUrl(value)).apply()
 
-    var accessToken: String?
-        get() = prefs.getString(KEY_ACCESS, null)
-        private set(value) = prefs.edit().putString(KEY_ACCESS, value).apply()
+    val accessToken: String?
+        get() = decryptOrNull(prefs.getString(KEY_ACCESS_ENC, null))
 
-    var refreshToken: String?
-        get() = prefs.getString(KEY_REFRESH, null)
-        private set(value) = prefs.edit().putString(KEY_REFRESH, value).apply()
+    val refreshToken: String?
+        get() = decryptOrNull(prefs.getString(KEY_REFRESH_ENC, null))
 
     var userJson: String?
-        get() = prefs.getString(KEY_USER, null)
-        set(value) = prefs.edit().putString(KEY_USER, value).apply()
+        get() = decryptOrNull(prefs.getString(KEY_USER_ENC, null))
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove(KEY_USER_ENC)
+            else encryptOrNull(value)?.let { editor.putString(KEY_USER_ENC, it) }
+                ?: editor.remove(KEY_USER_ENC)
+            editor.apply()
+        }
 
     fun saveTokens(access: String?, refresh: String?) {
         val editor = prefs.edit()
-        if (access != null) editor.putString(KEY_ACCESS, access)
-        if (refresh != null) editor.putString(KEY_REFRESH, refresh)
+        if (access != null) {
+            encryptOrNull(access)?.let { editor.putString(KEY_ACCESS_ENC, it) }
+                ?: editor.remove(KEY_ACCESS_ENC)
+        }
+        if (refresh != null) {
+            encryptOrNull(refresh)?.let { editor.putString(KEY_REFRESH_ENC, it) }
+                ?: editor.remove(KEY_REFRESH_ENC)
+        }
         editor.apply()
     }
 
@@ -75,6 +123,7 @@ class SessionStore(context: Context) {
     /** Clears tokens, cached user and offline cache. Keeps the base URL setting. */
     fun clearSession() {
         val editor = prefs.edit()
+            .remove(KEY_ACCESS_ENC).remove(KEY_REFRESH_ENC).remove(KEY_USER_ENC)
             .remove(KEY_ACCESS).remove(KEY_REFRESH).remove(KEY_USER)
         removeCacheKeys(editor).apply()
     }
@@ -145,9 +194,14 @@ class SessionStore(context: Context) {
         /** Emulator -> host machine. Physical device: use the laptop's LAN IP. */
         const val DEFAULT_BASE_URL = "http://10.0.2.2:8000"
         private const val KEY_BASE_URL = "base_url"
+        // Legacy plaintext keys (M5 and earlier): deleted on M6 upgrade.
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"
         private const val KEY_USER = "user_json"
+        // M6 Keystore-encrypted values (Base64 IV||ciphertext).
+        private const val KEY_ACCESS_ENC = "enc_access_token"
+        private const val KEY_REFRESH_ENC = "enc_refresh_token"
+        private const val KEY_USER_ENC = "enc_user_json"
         private const val KEY_CACHE_OWNER = "cache_owner"
         private const val KEY_CACHE_DASHBOARD = "cache_dashboard"
         private const val KEY_CACHE_DASHBOARD_AT = "cache_dashboard_at"

@@ -1,4 +1,4 @@
-# MSD Public School Portal — M6 hardening (backend + admin-web; Android pending)
+# MSD Public School Portal — M6 hardening (backend + admin-web + Android)
 
 The MSD Public School Portal, built from the supplied development package following the
 approved implementation plan (`MSD_Implementation_Plan.md`): PRD governs behaviour, UI spec
