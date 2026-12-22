@@ -19,10 +19,25 @@ def record_audit(db: Session, current: CurrentUser, action: str,
                  metadata: dict | None = None,
                  request: Request | None = None) -> None:
     """Stage an audit row in the caller's transaction (committed with it)."""
+    record_audit_actor(
+        db, school_id=current.school_id, actor_user_id=current.id,
+        actor_label=current.user.identifier, action=action,
+        target_type=target_type, target_id=target_id, metadata=metadata,
+        request=request)
+
+
+def record_audit_actor(db: Session, *, school_id: str,
+                       actor_user_id: str | None, actor_label: str,
+                       action: str, target_type: str = "",
+                       target_id: str = "", metadata: dict | None = None,
+                       request: Request | None = None) -> None:
+    """Audit variant for unauthenticated flows (activation, refresh-token
+    reuse, failed login) where there is no CurrentUser yet. Metadata must
+    never contain passwords or tokens."""
     db.add(AuditEvent(
-        school_id=current.school_id,
-        actor_user_id=current.id,
-        actor_label=current.user.identifier,
+        school_id=school_id,
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
         action=action,
         target_type=target_type,
         target_id=str(target_id),

@@ -16,13 +16,16 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import CurrentUser, get_current_user, require_roles
-from app.core.errors import ApiError, forbidden, not_found, unauthorized
-from app.core.security import (as_aware, create_access_token, hash_password,
-                               hash_token, login_rate_limiter,
-                               new_opaque_token, utcnow, verify_password)
+from app.core.errors import (ApiError, forbidden, not_found, rate_limited,
+                             unauthorized)
+from app.core.security import (activation_rate_limiter, as_aware,
+                               create_access_token, hash_password, hash_token,
+                               login_rate_limiter, new_opaque_token,
+                               refresh_rate_limiter, utcnow, verify_password)
 from app.models import (ActivationToken, Enrollment, GuardianStudentLink,
                         RefreshSession, Section, StaffAssignment, Student,
                         Subject, User)
+from app.modules.audit import record_audit, record_audit_actor
 from app.modules.common import (active_enrollment, get_in_school,
                                 guardian_profile_for_user, section_grade_names,
                                 student_profile_for_user, student_summary,
@@ -65,9 +68,9 @@ def _revoke_all_sessions(db: Session, user_id: str) -> None:
 def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     ip = request.client.host if request.client else "unknown"
     if login_rate_limiter.is_limited(payload.identifier, ip):
-        raise ApiError(429, "rate_limited",
-                       "Too many failed login attempts. Try again later.",
-                       retryable=True)
+        raise rate_limited(
+            "Too many failed login attempts. Try again later.",
+            login_rate_limiter.retry_after(payload.identifier, ip))
     # Identifier is unique per school; check every candidate generically so
     # the response never reveals whether the identifier exists.
     candidates = db.scalars(select(User).where(
@@ -82,6 +85,16 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
         if not candidates:
             verify_password(payload.password, None)  # timing parity
         login_rate_limiter.record_failure(payload.identifier, ip)
+        if candidates:
+            # Audit failures against real accounts (never the password).
+            # Unknown identifiers have no school to attach the event to.
+            record_audit_actor(
+                db, school_id=candidates[0].school_id,
+                actor_user_id=candidates[0].id,
+                actor_label=candidates[0].identifier,
+                action="auth.login_failed", target_type="user",
+                target_id=candidates[0].id, request=request)
+            db.commit()
         raise unauthorized("Invalid identifier or password.")
     if not user.roles:
         login_rate_limiter.record_failure(payload.identifier, ip)
@@ -91,23 +104,40 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/refresh")
-def refresh(payload: RefreshIn, db: Session = Depends(get_db)):
+def refresh(payload: RefreshIn, request: Request,
+            db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    if refresh_rate_limiter.is_limited(ip):
+        raise rate_limited(
+            "Too many failed refresh attempts. Try again later.",
+            refresh_rate_limiter.retry_after(ip))
     session = db.scalar(select(RefreshSession).where(
         RefreshSession.token_hash == hash_token(payload.refresh_token)))
     if session is None:
+        refresh_rate_limiter.record_failure(ip)
         raise unauthorized("Invalid refresh token.")
     if session.revoked_at is not None:
         # Reuse of a revoked (rotated/logged-out) token: treat as theft and
-        # revoke every session for the user.
+        # revoke every session for the user (stronger than family-only).
+        refresh_rate_limiter.record_failure(ip)
         _revoke_all_sessions(db, session.user_id)
+        owner = db.get(User, session.user_id)
+        record_audit_actor(
+            db, school_id=session.school_id, actor_user_id=session.user_id,
+            actor_label=owner.identifier if owner else "",
+            action="auth.refresh_token_reuse", target_type="user",
+            target_id=session.user_id,
+            metadata={"family_id": session.family_id}, request=request)
         db.commit()
         raise unauthorized("Invalid refresh token.")
     if as_aware(session.expires_at) < utcnow():
+        refresh_rate_limiter.record_failure(ip)
         session.revoked_at = utcnow()
         db.commit()
         raise unauthorized("Refresh token expired.")
     user = db.get(User, session.user_id)
     if user is None or user.status != "active" or not user.roles:
+        refresh_rate_limiter.record_failure(ip)
         raise unauthorized("Invalid refresh token.")
     active_role = session.active_role if session.active_role in user.roles else user.roles[0]
     session.revoked_at = utcnow()  # rotation: old token dies here
@@ -125,17 +155,26 @@ def logout(payload: LogoutIn, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/activate")
-def activate(payload: ActivateIn, db: Session = Depends(get_db)):
+def activate(payload: ActivateIn, request: Request,
+             db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    if activation_rate_limiter.is_limited(ip):
+        raise rate_limited(
+            "Too many failed activation attempts. Try again later.",
+            activation_rate_limiter.retry_after(ip))
     token = db.scalar(select(ActivationToken).where(
         ActivationToken.token_hash == hash_token(payload.token)))
     if token is None or token.used_at is not None:
+        activation_rate_limiter.record_failure(ip)
         raise ApiError(400, "invalid_activation_token",
                        "Activation token is invalid or already used.")
     if as_aware(token.expires_at) < utcnow():
+        activation_rate_limiter.record_failure(ip)
         raise ApiError(400, "expired_activation_token",
                        "Activation token has expired.")
     user = db.get(User, token.user_id)
     if user is None or user.status == "disabled":
+        activation_rate_limiter.record_failure(ip)
         raise ApiError(400, "invalid_activation_token",
                        "Activation token is invalid or already used.")
     now = utcnow()
@@ -147,15 +186,24 @@ def activate(payload: ActivateIn, db: Session = Depends(get_db)):
             ActivationToken.used_at.is_(None))).all():
         other.used_at = now
     _revoke_all_sessions(db, user.id)
+    record_audit_actor(
+        db, school_id=user.school_id, actor_user_id=user.id,
+        actor_label=user.identifier, action="user.activate",
+        target_type="user", target_id=user.id, request=request)
     db.commit()
     return {"user": user_summary(user)}
 
 
 @router.post("/auth/switch-role")
-def switch_role(payload: SwitchRoleIn,
-                current: CurrentUser = Depends(get_current_user)):
+def switch_role(payload: SwitchRoleIn, request: Request,
+                current: CurrentUser = Depends(get_current_user),
+                db: Session = Depends(get_db)):
     if payload.role not in current.roles:
         raise forbidden("That role is not granted to this account.")
+    record_audit(db, current, "auth.switch_role", "user", current.id,
+                 {"from_role": current.active_role, "to_role": payload.role},
+                 request)
+    db.commit()
     access_token, expires_in = create_access_token(
         current.id, current.school_id, current.roles, payload.role)
     return {"access_token": access_token, "token_type": "bearer",

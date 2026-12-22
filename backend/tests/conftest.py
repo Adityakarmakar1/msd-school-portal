@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.core.db import Base, get_db, make_engine
-from app.core.security import login_rate_limiter
+from app.core.security import reset_rate_limiters
 from app.main import app
 from app.seed import DEMO_PASSWORD, seed_demo
 from app import models  # noqa: F401
@@ -36,7 +36,7 @@ def client(tmp_path):
             session.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    login_rate_limiter.reset_all()
+    reset_rate_limiters()
     test_client = TestClient(app)
     test_client.session_factory = testing_session  # for DB manipulation in tests
     yield test_client

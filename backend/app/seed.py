@@ -577,6 +577,13 @@ def seed_demo(db: Session) -> dict:
 
 
 def main() -> None:
+    # Synthetic demo accounts must never land in a production database,
+    # even via this CLI (config validation covers the app startup path).
+    from app.core.config import settings
+
+    if settings.is_production:
+        raise SystemExit(
+            "Refusing to seed demo data with MSD_ENV=production.")
     init_db()
     db = SessionLocal()
     try:

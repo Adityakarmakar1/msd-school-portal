@@ -167,3 +167,60 @@ demo-labelled (`is_demo`); late fee off unless a structure configures it.
 Student fees read-only (STU-07); guardian `can_pay` governs initiation;
 principal read-only; teacher no fee access.
 Tests: `tests/test_m5.py` (17 tests; 74 total with M2–M4).
+
+
+## M6 (backend hardening)
+
+API version `0.6.0-m6`. No new endpoints; behaviour hardening only.
+
+- **Security headers** on every response (`app/core/middleware.py`):
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, CSP `default-src 'none';
+  frame-ancestors 'none'` (docs paths get a CDN-scoped CSP in dev),
+  `Permissions-Policy`, COOP/CORP `same-origin`, `Cache-Control: no-store`
+  on `/v1/auth/*`. HSTS only when `MSD_ENV=production` or
+  `MSD_FORCE_HTTPS=1`. Interactive docs (`/docs`, `/redoc`,
+  `/openapi.json`) are disabled in production.
+- **Request IDs**: `X-Request-ID` propagated if log-safe, else generated;
+  the same id appears in the error envelope, the response header, audit
+  rows, and the JSON access log.
+- **Structured JSON logging** (`app/core/observability.py`): one JSON
+  object per line on stderr (`MSD_LOG_LEVEL`); method/path/status/
+  duration/request_id/IP only — bodies, headers and query strings are
+  never logged, and secret-shaped values are redacted recursively.
+- **Auth rate limiting** (failures only; successes never count): login
+  per identifier+IP (default 10/300s, pre-existing), activation per IP
+  (10/60s), refresh per IP (30/60s); all env-configurable
+  (`MSD_*_RATE_LIMIT`, `MSD_*_RATE_WINDOW_SECONDS`), `429` in the standard
+  envelope with `Retry-After`. **Limitation, honestly:** counters are
+  in-memory per process, so N instances allow N× the limit — move to
+  Redis or a platform rate limiter before scaling beyond one instance.
+- **Tokens**: refresh rotation + reuse detection pre-date M6 (reusing a
+  rotated/logged-out token revokes *all* of the user's sessions); M6 adds
+  an `auth.refresh_token_reuse` audit event. Login errors stay generic.
+- **Audit additions**: `user.activate`, `auth.login_failed` (real
+  accounts only), `auth.refresh_token_reuse`, `auth.switch_role`. Role
+  grants/revokes have no standalone endpoint (grants happen at
+  people-create/import-commit, already audited; disable/enable/
+  revoke-sessions/invite-reissue already audited).
+- **CORS**: explicit allow-list via `MSD_CORS_ORIGINS` (legacy
+  `CORS_ORIGINS` still read); `*` is dropped, never combined with
+  credentials; methods/headers enumerated instead of `*`.
+- **Config validation**: `MSD_ENV=production` refuses to start with a
+  weak/default/placeholder `JWT_SECRET` (<32 chars), `MSD_SEED_DEMO=true`,
+  wildcard CORS, or a SQLite `DATABASE_URL`; the same issues only warn
+  in development. `python -m app.seed` also refuses in production.
+- **Backup/restore**: `scripts/backup.py` / `scripts/restore.py`
+  (stdlib only). Postgres via `pg_dump -Fc` / `pg_restore --clean`,
+  password through `PGPASSWORD` only; SQLite via the online-backup API
+  with `integrity_check` + row counts on restore. Both refuse to
+  overwrite without `--force`. Scheduling, retention and off-site copies
+  are operator responsibilities.
+- **Postgres status: NOT yet verified against a live server** (no
+  Postgres/Docker in the build VM). Migrations were run to head on fresh
+  SQLite and models/migrations use only portable SQLAlchemy types, but a
+  real `alembic upgrade head` + test run against Postgres (e.g. via
+  `docker-compose.yml`) still needs to happen before production.
+- Dependencies: direct deps in `requirements.txt` are exact-pinned;
+  transitive deps are not locked (no lockfile yet).
+Tests: `tests/test_m6_hardening.py` (17 tests; 91 total with M2–M5).
